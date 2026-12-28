@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "VarianceIQ"
+description = "A responsive corporate FP&A demonstration app for FY2026 depreciation variance analysis, with Analyst and Admin / Regional Consolidator experiences, regional views, illustrative financial data, and clear boundaries around future Excel, AI, and persistence integrations."
+version = "1.0.0"
+id = "artifacts/variance-iq"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24603
+
+[services.development]
+run = "pnpm --filter @workspace/variance-iq run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/variance-iq", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/variance-iq/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24603"
+BASE_PATH = "/"
