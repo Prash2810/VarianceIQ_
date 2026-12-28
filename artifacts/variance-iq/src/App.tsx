@@ -13,11 +13,24 @@ import {
 } from 'lucide-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { RegionChart, TrendChart, VarianceBridge } from '@/components/VarianceCharts';
-import { auditRows, submissions, varianceRows, type Region, type Submission } from '@/data/sampleData';
+import {
+  auditRows,
+  COMPARISON_OPTIONS,
+  FY2026_DEMO_REPORTING_DATE,
+  getExceptionCount,
+  getFinancialSummary,
+  getRegionalVarianceBreakdown,
+  getSubmissionCount,
+  getVarianceForRegion,
+  priorMonthMovements,
+  submissions,
+  type Region,
+  type Submission,
+  type VarianceComparison,
+} from '@/data/sampleData';
 
 type Role = 'analyst' | 'admin';
 type PageKey = 'overview' | 'upload' | 'analysis' | 'approvals' | 'submissions' | 'regional' | 'exceptions' | 'audit';
-const COMPARISONS = ['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget'];
 const ROUTES: Record<Role, { key: PageKey; label: string; path: string; icon: typeof LayoutDashboard }[]> = {
   analyst: [
     { key: 'overview', label: 'Overview', path: '/analyst/overview', icon: LayoutDashboard },
@@ -35,7 +48,9 @@ const ROUTES: Record<Role, { key: PageKey; label: string; path: string; icon: ty
 };
 
 const fmtUSD = (amount: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(amount);
-const fmtShortUSD = (amount: number) => amount < 0 ? `−${fmtUSD(Math.abs(amount))}` : fmtUSD(amount);
+const fmtVarianceUSD = (amount: number) => amount > 0 ? `+${fmtUSD(amount)}` : amount < 0 ? `−${fmtUSD(Math.abs(amount))}` : fmtUSD(0);
+const fmtMillions = (amount: number) => `${amount < 0 ? '−' : ''}$${(Math.abs(amount) / 1_000_000).toFixed(2)}M`;
+const fmtVarianceMillions = (amount: number) => `${amount > 0 ? '+' : amount < 0 ? '−' : ''}$${(Math.abs(amount) / 1_000_000).toFixed(2)}M`;
 const filteredByRegion = <T extends { region: Region }>(rows: T[], region: Region | 'All regions') => region === 'All regions' ? rows : rows.filter((row) => row.region === region);
 
 function RoleSelection() {
@@ -79,7 +94,7 @@ function BrandMark() {
   return <div className="brand-lockup"><div className="brand-symbol"><span /><span /><span /></div><span className="brand-name">Variance<span>IQ</span></span></div>;
 }
 
-function Sidebar({ role, page, onMenu }: { role: Role; page: PageKey; onMenu?: () => void }) {
+function Sidebar({ role, page, region, onMenu }: { role: Role; page: PageKey; region: Region | 'All regions'; onMenu?: () => void }) {
   const [, setLocation] = useLocation();
   const links = ROUTES[role];
   return (
@@ -91,7 +106,7 @@ function Sidebar({ role, page, onMenu }: { role: Role; page: PageKey; onMenu?: (
         {links.map(({ key, label, path, icon: Icon }) => (
           <Link href={path} key={key} onClick={onMenu} className={`nav-link ${page === key ? 'active' : ''}`} data-testid={`link-nav-${key}`}>
             <Icon size={17} strokeWidth={1.8} /><span>{label}</span>
-            {key === 'exceptions' && <span className="nav-count">4</span>}
+            {key === 'exceptions' && <span className="nav-count">{getExceptionCount(region)}</span>}
           </Link>
         ))}
       </nav>
@@ -105,18 +120,16 @@ function Sidebar({ role, page, onMenu }: { role: Role; page: PageKey; onMenu?: (
 
 function Workspace({ page, role }: { page: PageKey; role: Role }) {
   const [region, setRegion] = useState<Region | 'All regions'>('All regions');
-  const [comparison, setComparison] = useState(COMPARISONS[0]);
+  const [comparison, setComparison] = useState<VarianceComparison>(COMPARISON_OPTIONS[0]);
   const [mobileNav, setMobileNav] = useState(false);
   const [activeKpi, setActiveKpi] = useState<string | null>(null);
   const [noticePanel, setNoticePanel] = useState<'help' | 'notifications' | null>(null);
   const activeLink = ROUTES[role].find((item) => item.key === page);
   const title = activeLink?.label ?? 'Overview';
-  const today = '12 June 2025';
-
   return (
     <div className="app-shell">
       {mobileNav && <button className="mobile-overlay" aria-label="Close navigation" onClick={() => setMobileNav(false)} data-testid="button-close-menu" />}
-      <Sidebar role={role} page={page} onMenu={() => setMobileNav(false)} />
+      <Sidebar role={role} page={page} region={region} onMenu={() => setMobileNav(false)} />
       <main className={`workspace-main ${mobileNav ? 'nav-open' : ''}`}>
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation" data-testid="button-toggle-menu">{mobileNav ? <X size={20} /> : <Menu size={20} />}</button>
@@ -127,12 +140,12 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
         <div className="content-area">
           <div className="page-heading">
             <div><div className="heading-kicker">{role === 'analyst' ? 'ANALYST WORKSPACE' : 'CONSOLIDATION DESK'} <span>·</span> FY2026</div><h1>{title}</h1><p>{pageDescription(page, role)}</p></div>
-            <div className="page-heading-meta"><span className="updated-label"><Clock3 size={13} /> Updated {today}</span><span className="illustrative-tag">ILLUSTRATIVE SAMPLE DATA</span></div>
+            <div className="page-heading-meta"><span className="updated-label"><Clock3 size={13} /> Updated {FY2026_DEMO_REPORTING_DATE}</span><span className="illustrative-tag">ILLUSTRATIVE SAMPLE DATA</span></div>
           </div>
           <div className="global-filters">
             <div className="filter-group"><label htmlFor="region-filter"><Filter size={14} /> REGION</label><select id="region-filter" value={region} onChange={(event) => setRegion(event.target.value as Region | 'All regions')} data-testid="select-region-filter"><option>All regions</option><option>Americas</option><option>EMEA</option><option>APAC</option></select></div>
             <div className="filter-separator" />
-            <div className="filter-group comparison-filter"><label htmlFor="comparison-filter">COMPARE</label><select id="comparison-filter" value={comparison} onChange={(event) => setComparison(event.target.value)} data-testid="select-comparison"><option>{COMPARISONS[0]}</option><option>{COMPARISONS[1]}</option></select></div>
+            <div className="filter-group comparison-filter"><label htmlFor="comparison-filter">COMPARE</label><select id="comparison-filter" value={comparison} onChange={(event) => setComparison(event.target.value as VarianceComparison)} data-testid="select-comparison"><option>{COMPARISON_OPTIONS[0]}</option><option>{COMPARISON_OPTIONS[1]}</option></select></div>
             <div className="filter-context"><span className="filter-context-dot" /> Currency <strong>USD</strong><span className="filter-context-divider" /> Period <strong>FY2026</strong></div>
           </div>
           <PageContent page={page} role={role} region={region} comparison={comparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} />
@@ -158,14 +171,14 @@ function pageDescription(page: PageKey, role: Role) {
 }
 
 function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, setRegion }: {
-  page: PageKey; role: Role; region: Region | 'All regions'; comparison: string;
+  page: PageKey; role: Role; region: Region | 'All regions'; comparison: VarianceComparison;
   activeKpi: string | null; setActiveKpi: (key: string | null) => void;
   setRegion: (region: Region | 'All regions') => void;
 }) {
   if (page === 'upload') return <UploadPage />;
   if (page === 'approvals') return <ApprovalsPage region={region} />;
   if (page === 'submissions') return <SubmissionsPage region={region} />;
-  if (page === 'regional') return <RegionalPage region={region} onSelect={setRegion} />;
+  if (page === 'regional') return <RegionalPage region={region} comparison={comparison} onSelect={setRegion} />;
   if (page === 'exceptions') return <ExceptionsPage region={region} />;
   if (page === 'audit') return <AuditPage />;
   if (page === 'analysis') return <AnalysisPage region={region} comparison={comparison} onSelect={setRegion} />;
@@ -182,14 +195,19 @@ function KpiCard({ label, value, detail, trend, tone, active, onClick, id }: { l
   );
 }
 
-function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onRegionSelect }: { role: Role; region: Region | 'All regions'; comparison: string; activeKpi: string | null; setActiveKpi: (key: string | null) => void; onRegionSelect: (region: Region | 'All regions') => void }) {
+function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onRegionSelect }: { role: Role; region: Region | 'All regions'; comparison: VarianceComparison; activeKpi: string | null; setActiveKpi: (key: string | null) => void; onRegionSelect: (region: Region | 'All regions') => void }) {
   const visibleSubs = filteredByRegion(submissions, region);
-  const exceptions = visibleSubs.filter((s) => s.status === 'Exception').length;
+  const exceptions = getExceptionCount(region);
   const ready = visibleSubs.filter((s) => s.status === 'Ready for review').length;
+  const financialSummary = getFinancialSummary(comparison);
+  const changePercent = financialSummary.comparisonForecastUsd === 0
+    ? null
+    : (financialSummary.varianceUsd / Math.abs(financialSummary.comparisonForecastUsd)) * 100;
+  const comparisonLabel = comparison === COMPARISON_OPTIONS[0] ? 'prior month forecast' : 'approved budget';
   const cardDefs = [
-    { id: 'forecast', label: 'Current forecast', value: '$7.42M', detail: 'FY2026 · USD · consolidated', trend: '+5.8% vs prior' },
-    { id: 'variance', label: 'Variance to baseline', value: region === 'All regions' ? '+$1.54M' : region === 'Americas' ? '+$742K' : region === 'EMEA' ? '+$468K' : '+$326K', detail: comparison.includes('Budget') ? 'vs approved budget' : 'vs prior month forecast', trend: '+2.4%' },
-    { id: 'submissions', label: 'Submissions received', value: `${visibleSubs.length} / ${region === 'All regions' ? '12' : region === 'Americas' ? '5' : '4'}`, detail: `${region === 'All regions' ? '3 regions' : region} · FY2026`, trend: '' },
+    { id: 'forecast', label: 'Current forecast', value: fmtMillions(financialSummary.currentForecastUsd), detail: 'FY2026 · USD · consolidated', trend: '' },
+    { id: 'variance', label: 'Variance to baseline', value: fmtVarianceMillions(financialSummary.varianceUsd), detail: `vs ${comparisonLabel} · consolidated`, trend: changePercent === null ? '' : `${changePercent > 0 ? '+' : ''}${changePercent.toFixed(1)}% vs baseline` },
+    { id: 'submissions', label: 'Submissions received', value: `${visibleSubs.length}`, detail: `${region === 'All regions' ? 'All regions' : region} · FY2026`, trend: '' },
     { id: 'exceptions', label: 'Open exceptions', value: `${exceptions}`, detail: `${ready} ready for review`, trend: 'Needs attention', tone: 'warning' },
   ];
   const activeTitle = activeKpi ? cardDefs.find((k) => k.id === activeKpi)?.label : null;
@@ -199,7 +217,7 @@ function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onReg
     {activeTitle && <div className="active-kpi-context" data-testid="status-kpi-filter"><span><Search size={14} /> View focus: <strong>{activeTitle}</strong></span><button onClick={() => setActiveKpi(null)} data-testid="button-clear-kpi-filter">Clear focus <X size={13} /></button></div>}
     <div className="dashboard-grid">
       <TrendChart region={region} comparison={comparison} />
-      <RegionChart region={region} onSelect={onRegionSelect} />
+      <RegionChart region={region} comparison={comparison} onSelect={onRegionSelect} />
     </div>
     <div className="lower-grid">
       <section className="panel table-panel">
@@ -214,10 +232,10 @@ function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onReg
 
 function SubmissionTable({ rows, compact = false }: { rows: Submission[]; compact?: boolean }) {
   if (!rows.length) return <EmptyState title="No matching submissions" detail="Try a different region filter to see the illustrative sample records." />;
-  return <div className="table-scroll scrollbar-thin"><table className={`data-table ${compact ? 'compact-table' : ''}`}><thead><tr><th>ENTITY</th><th>REGION</th>{!compact && <th>SUBMITTED BY</th>}<th>VARIANCE · USD</th><th>STATUS</th></tr></thead><tbody>
+  return <div className="table-scroll scrollbar-thin"><table className={`data-table ${compact ? 'compact-table' : ''}`}><thead><tr><th>ENTITY</th><th>REGION</th>{!compact && <th>SUBMITTED BY</th>}<th>ANALYSIS</th><th>STATUS</th></tr></thead><tbody>
     {rows.map((row) => {
       const rowId = row.entity.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      return <tr key={row.entity} data-testid={`row-submission-${rowId}`}><td><strong className="entity-name">{row.entity}</strong>{!compact && <span className="cell-subtext">Received {row.submitted}</span>}</td><td><span className="region-pill">{row.region}</span></td>{!compact && <td>{row.submittedBy}</td>}<td className={`mono variance-cell ${row.variance < 0 ? 'negative' : 'positive'}`}>{fmtShortUSD(row.variance)}</td><td><StatusBadge status={row.status} id={rowId} /></td></tr>;
+      return <tr key={row.entity} data-testid={`row-submission-${rowId}`}><td><strong className="entity-name">{row.entity}</strong>{!compact && <span className="cell-subtext">Received {row.submitted}</span>}</td><td><span className="region-pill">{row.region}</span></td>{!compact && <td>{row.submittedBy}</td>}<td><span className="cell-subtext">Not analyzed</span></td><td><StatusBadge status={row.status} id={rowId} /></td></tr>;
     })}
   </tbody></table></div>;
 }
@@ -231,17 +249,23 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-state" data-testid="state-empty"><div className="empty-icon"><Search size={19} /></div><strong>{title}</strong><span>{detail}</span></div>;
 }
 
-function AnalysisPage({ region, comparison, onSelect }: { region: Region | 'All regions'; comparison: string; onSelect: (region: Region | 'All regions') => void }) {
-  const rows = filteredByRegion(varianceRows, region);
+function AnalysisPage({ region, comparison, onSelect }: { region: Region | 'All regions'; comparison: VarianceComparison; onSelect: (region: Region | 'All regions') => void }) {
+  const isPriorMonth = comparison === COMPARISON_OPTIONS[0];
+  const movementRows = filteredByRegion(priorMonthMovements, region);
+  const budgetRows = getRegionalVarianceBreakdown(COMPARISON_OPTIONS[1])
+    .filter((row) => region === 'All regions' || row.region === region);
+  const selectedVariance = getVarianceForRegion(comparison, region);
   return <div className="page-stack fade-in">
     <div className="analysis-intro panel">
-      <div className="analysis-intro-icon"><Activity size={19} /></div><div><div className="eyebrow">VARIANCE REVIEW · FY2026</div><h2>{comparison}</h2><p>Compare the current depreciation forecast with the selected baseline. Driver records below are illustrative sample data.</p></div>
-      <div className="analysis-total"><span>Net variance · USD</span><strong className="mono">+$406,000</strong></div>
+      <div className="analysis-intro-icon"><Activity size={19} /></div><div><div className="eyebrow">VARIANCE REVIEW · FY2026</div><h2>{comparison}</h2><p>Compare the current depreciation forecast with the selected baseline. Detailed rows are limited to available illustrative source data.</p></div>
+      <div className="analysis-total"><span>{region === 'All regions' ? 'Consolidated variance · USD' : `${region} variance · USD`}</span><strong className="mono">{fmtVarianceUSD(selectedVariance)}</strong></div>
     </div>
-    <div className="dashboard-grid"><TrendChart region={region} comparison={comparison} /><RegionChart region={region} onSelect={onSelect} /></div>
+    <div className="dashboard-grid"><TrendChart region={region} comparison={comparison} /><RegionChart region={region} comparison={comparison} onSelect={onSelect} /></div>
     <section className="panel table-panel detail-table-panel">
-      <div className="panel-heading"><div><div className="eyebrow">ILLUSTRATIVE DRIVER RECORDS</div><h2>Variance drivers</h2></div><span className="unit-label">USD · FY2026</span></div>
-      <div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>DRIVER</th><th>REGION</th><th>CURRENT FORECAST</th><th>BASELINE</th><th>VARIANCE</th><th>CONFIDENCE</th></tr></thead><tbody>{rows.map((row, i) => <tr key={row.driver} data-testid={`row-driver-${i}`}><td><strong className="entity-name">{row.driver}</strong></td><td><span className="region-pill">{row.region}</span></td><td className="mono">{fmtUSD(row.actual)}</td><td className="mono">{fmtUSD(row.baseline)}</td><td className="mono positive">{fmtShortUSD(row.impact)}</td><td><span className={`confidence confidence-${row.confidence.toLowerCase()}`}>{row.confidence}</span></td></tr>)}</tbody></table></div>
+      <div className="panel-heading"><div><div className="eyebrow">{isPriorMonth ? 'PRIOR MONTH MOVEMENT DETAIL' : 'APPROVED BUDGET REGIONAL DETAIL'}</div><h2>{isPriorMonth ? 'Variance drivers' : 'Budget variance by region'}</h2></div><span className="unit-label">USD · FY2026</span></div>
+      {isPriorMonth
+        ? <div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>DRIVER</th><th>REGION</th><th>VARIANCE · USD</th><th>CONFIDENCE</th></tr></thead><tbody>{movementRows.map((row, i) => <tr key={row.driver} data-testid={`row-driver-${i}`}><td><strong className="entity-name">{row.driver}</strong></td><td><span className="region-pill">{row.region}</span></td><td className={`mono ${row.impact < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(row.impact)}</td><td><span className={`confidence confidence-${row.confidence.toLowerCase()}`}>{row.confidence}</span></td></tr>)}</tbody></table></div>
+        : <div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>REGION</th><th>COMPARISON</th><th>VARIANCE · USD</th><th>SOURCE</th></tr></thead><tbody>{budgetRows.map((row, i) => <tr key={row.region} data-testid={`row-budget-region-${i}`}><td><strong className="entity-name">{row.region}</strong></td><td>Current forecast vs approved budget</td><td className={`mono ${row.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(row.varianceUsd)}</td><td>Illustrative regional total</td></tr>)}</tbody></table></div>}
     </section>
     <div className="boundary-callout"><AlertCircle size={17} /><div><strong>Analysis service not connected</strong><span>These driver narratives are sample records. AI-powered workbook analysis is not implemented in this demo.</span></div></div>
   </div>;
@@ -269,7 +293,7 @@ function ApprovalsPage({ region }: { region: Region | 'All regions' }) {
   const rows = filteredByRegion(submissions, region);
   return <div className="page-stack fade-in">
     <div className="review-summary panel"><div className="review-summary-copy"><div className="eyebrow">REVIEW QUEUE · FY2026</div><h2>Review status at a glance</h2><p>Sample statuses only. Actions are not saved or persisted.</p></div><div className="review-stat"><strong>{rows.filter((r) => r.status === 'Ready for review').length}</strong><span>Ready for review</span></div><div className="review-stat"><strong>{rows.filter((r) => r.status === 'In review').length}</strong><span>In review</span></div><div className="review-stat"><strong>{rows.filter((r) => r.status === 'Exception').length}</strong><span>Exceptions</span></div></div>
-    <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">REGIONAL SUBMISSIONS</div><h2>Review & approvals</h2></div><span className="sample-chip">Illustrative sample data</span></div><div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>ENTITY</th><th>REGION</th><th>SUBMITTED BY</th><th>RECEIVED</th><th>VARIANCE · USD</th><th>STATUS</th><th>NEXT ACTION</th></tr></thead><tbody>{rows.map((row) => { const id = row.entity.toLowerCase().replace(/[^a-z0-9]+/g, '-'); return <tr key={row.entity} data-testid={`row-review-${id}`}><td><strong className="entity-name">{row.entity}</strong></td><td><span className="region-pill">{row.region}</span></td><td>{row.submittedBy}</td><td>{row.submitted}</td><td className={`mono ${row.variance < 0 ? 'negative' : 'positive'}`}>{fmtShortUSD(row.variance)}</td><td><StatusBadge status={row.status} id={`review-${id}`} /></td><td><button className="button-outline" disabled title="Approval persistence is not implemented" data-testid={`button-approval-${id}`}><Check size={13} /> {row.status === 'Ready for review' ? 'Approve' : 'Open'}</button></td></tr>; })}</tbody></table></div></section>
+    <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">REGIONAL SUBMISSIONS</div><h2>Review & approvals</h2></div><span className="sample-chip">Illustrative sample data</span></div><div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>ENTITY</th><th>REGION</th><th>SUBMITTED BY</th><th>RECEIVED</th><th>ANALYSIS</th><th>STATUS</th><th>NEXT ACTION</th></tr></thead><tbody>{rows.map((row) => { const id = row.entity.toLowerCase().replace(/[^a-z0-9]+/g, '-'); return <tr key={row.entity} data-testid={`row-review-${id}`}><td><strong className="entity-name">{row.entity}</strong></td><td><span className="region-pill">{row.region}</span></td><td>{row.submittedBy}</td><td>{row.submitted}</td><td><span className="cell-subtext">Not analyzed</span></td><td><StatusBadge status={row.status} id={`review-${id}`} /></td><td><button className="button-outline" disabled title="Approval persistence is not implemented" data-testid={`button-approval-${id}`}><Check size={13} /> {row.status === 'Ready for review' ? 'Approve' : 'Open'}</button></td></tr>; })}</tbody></table></div></section>
     <div className="boundary-callout"><ShieldCheck size={17} /><div><strong>Approval actions are disabled</strong><span>Approval persistence and workflow state changes are not implemented. The status labels shown are illustrative.</span></div></div>
   </div>;
 }
@@ -278,42 +302,52 @@ function SubmissionsPage({ region }: { region: Region | 'All regions' }) {
   const rows = filteredByRegion(submissions, region);
   return <div className="page-stack fade-in">
     <div className="submission-stats">
-      <div className="mini-stat"><span>WORKBOOKS RECEIVED</span><strong>{region === 'All regions' ? '09' : '03'}</strong><small>of {region === 'All regions' ? '12' : '4'} expected · illustrative</small></div>
+      <div className="mini-stat"><span>WORKBOOKS RECEIVED</span><strong>{getSubmissionCount(region)}</strong><small>illustrative sample records</small></div>
       <div className="mini-stat"><span>READY FOR REVIEW</span><strong>{rows.filter((r) => r.status === 'Ready for review').length}</strong><small>Sample status</small></div>
-      <div className="mini-stat mini-stat-attention"><span>EXCEPTIONS</span><strong>{rows.filter((r) => r.status === 'Exception').length}</strong><small>Sample status</small></div>
-      <div className="mini-stat"><span>LAST ACTIVITY</span><strong className="activity-date">12 Jun</strong><small>FY2026 · illustrative date</small></div>
+      <div className="mini-stat mini-stat-attention"><span>EXCEPTIONS</span><strong>{getExceptionCount(region)}</strong><small>Sample status</small></div>
+      <div className="mini-stat"><span>LAST ACTIVITY</span><strong className="activity-date">{FY2026_DEMO_REPORTING_DATE}</strong><small>FY2026 · illustrative reporting date</small></div>
     </div>
     <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">FY2026 · REGIONAL WORKBOOK INTAKE</div><h2>All submissions</h2></div><span className="result-count">{rows.length} sample records</span></div><SubmissionTable rows={rows} /></section>
     <div className="sample-notice"><ShieldCheck size={16} /><span>All entity names, people, dates, amounts and statuses shown are illustrative sample data. No database persistence is connected.</span></div>
   </div>;
 }
 
-function RegionalPage({ region, onSelect }: { region: Region | 'All regions'; onSelect: (region: Region | 'All regions') => void }) {
-  const totals = [
-    { region: 'Americas' as Region, amount: 742000, submissions: 4, status: 'On track', share: '48.2%' },
-    { region: 'EMEA' as Region, amount: 468000, submissions: 3, status: '2 exceptions', share: '30.4%' },
-    { region: 'APAC' as Region, amount: 326000, submissions: 2, status: 'On track', share: '21.4%' },
-  ];
-  const visible = region === 'All regions' ? totals : totals.filter((item) => item.region === region);
+function RegionalPage({ region, comparison, onSelect }: { region: Region | 'All regions'; comparison: VarianceComparison; onSelect: (region: Region | 'All regions') => void }) {
+  const summary = getFinancialSummary(comparison);
+  const regionalVariances = getRegionalVarianceBreakdown(comparison);
+  const visible = regionalVariances
+    .filter((item) => region === 'All regions' || item.region === region)
+    .map((item) => {
+      const exceptions = getExceptionCount(item.region);
+      const share = summary.varianceUsd === 0
+        ? 0
+        : (Math.abs(item.varianceUsd) / Math.abs(summary.varianceUsd)) * 100;
+      return {
+        ...item,
+        submissions: getSubmissionCount(item.region),
+        status: exceptions === 0 ? 'On track' : `${exceptions} ${exceptions === 1 ? 'exception' : 'exceptions'}`,
+        share: `${share.toFixed(1)}%`,
+      };
+    });
   return <div className="page-stack fade-in">
-    <div className="regional-layout"><RegionChart region={region} onSelect={onSelect} />
-      <section className="panel regional-total-panel"><div className="eyebrow">CONSOLIDATED · USD</div><div className="regional-total-number mono">+$1.54M</div><span className="regional-total-sub">Variance to selected baseline</span><div className="regional-total-divider" /><div className="regional-kv"><span>Current forecast</span><strong className="mono">$7.42M</strong></div><div className="regional-kv"><span>Baseline forecast</span><strong className="mono">$5.88M</strong></div><div className="regional-total-foot"><span className="status-dot status-dot-blue" /> FY2026 · illustrative sample data</div></section>
+    <div className="regional-layout"><RegionChart region={region} comparison={comparison} onSelect={onSelect} />
+      <section className="panel regional-total-panel"><div className="eyebrow">CONSOLIDATED · USD</div><div className="regional-total-number mono">{fmtVarianceMillions(summary.varianceUsd)}</div><span className="regional-total-sub">Variance vs {comparison === COMPARISON_OPTIONS[0] ? 'prior month forecast' : 'approved budget'}</span><div className="regional-total-divider" /><div className="regional-kv"><span>Current forecast</span><strong className="mono">{fmtMillions(summary.currentForecastUsd)}</strong></div><div className="regional-kv"><span>Comparison forecast</span><strong className="mono">{fmtMillions(summary.comparisonForecastUsd)}</strong></div><div className="regional-total-foot"><span className="status-dot status-dot-blue" /> FY2026 · illustrative sample data</div></section>
     </div>
-    <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">REGIONAL ROLLUP</div><h2>Regional summary</h2></div><span className="unit-label">USD · FY2026</span></div><div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>REGION</th><th>SUBMISSIONS RECEIVED</th><th>VARIANCE TO BASELINE</th><th>SHARE OF TOTAL</th><th>REVIEW STATUS</th></tr></thead><tbody>{visible.map((item) => <tr key={item.region} data-testid={`row-region-summary-${item.region.toLowerCase()}`}><td><strong className="entity-name">{item.region}</strong></td><td>{item.submissions} / {item.region === 'Americas' ? 5 : 4}</td><td className="mono positive">{fmtShortUSD(item.amount)}</td><td><div className="share-cell"><span className="share-track"><i style={{ width: item.share }} /></span>{item.share}</div></td><td><span className={`status-badge ${item.status.includes('exception') ? 'status-exception' : 'status-ready'}`}><i />{item.status}</span></td></tr>)}</tbody></table></div></section>
-    <div className="boundary-callout"><AlertCircle size={17} /><div><strong>Regional totals are illustrative</strong><span>Regional forecast values and status counts are fictional sample data for demonstration only.</span></div></div>
+    <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">REGIONAL ROLLUP</div><h2>Regional summary</h2></div><span className="unit-label">USD · FY2026</span></div><div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>REGION</th><th>SUBMISSIONS RECEIVED</th><th>VARIANCE TO BASELINE</th><th>SHARE OF TOTAL</th><th>REVIEW STATUS</th></tr></thead><tbody>{visible.map((item) => <tr key={item.region} data-testid={`row-region-summary-${item.region.toLowerCase()}`}><td><strong className="entity-name">{item.region}</strong></td><td>{item.submissions}</td><td className={`mono ${item.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(item.varianceUsd)}</td><td><div className="share-cell"><span className="share-track"><i style={{ width: item.share }} /></span>{item.share}</div></td><td><span className={`status-badge ${item.status.includes('exception') ? 'status-exception' : 'status-ready'}`}><i />{item.status}</span></td></tr>)}</tbody></table></div></section>
+    <div className="boundary-callout"><AlertCircle size={17} /><div><strong>Regional totals are illustrative</strong><span>Variance and submission totals are derived from the same illustrative source records. No live workbook data is connected.</span></div></div>
   </div>;
 }
 
 function ExceptionsPage({ region }: { region: Region | 'All regions' }) {
   const rows = filteredByRegion(submissions.filter((r) => r.status === 'Exception'), region);
   const exceptionDescriptions: Record<string, string> = {
-    'United Kingdom Ltd.': 'Variance exceeds the illustrative review threshold.',
-    'Mexico Components S.A.': 'Asset additions differ from the sample baseline.',
+    'United Kingdom Ltd.': 'Illustrative exception status; no calculated financial variance is attached.',
+    'Mexico Components S.A.': 'Illustrative exception status; no calculated financial variance is attached.',
   };
   return <div className="page-stack fade-in">
     <div className="exception-banner"><div className="exception-banner-icon"><AlertCircle size={20} /></div><div><strong>{rows.length} items flagged for review</strong><span>Thresholds and records are illustrative sample data. No automated checks are running.</span></div><span className="exception-banner-pill">FY2026</span></div>
     <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">NEEDS ATTENTION</div><h2>Open exceptions</h2></div><span className="sample-chip">Illustrative sample data</span></div>
-      {!rows.length ? <EmptyState title="No exceptions in this region" detail="The selected region has no exception records in the current illustrative sample." /> : <div className="exception-cards">{rows.map((row, i) => <article className="exception-card" key={row.entity} data-testid={`card-exception-${i}`}><div className="exception-rank">0{i + 1}</div><div className="exception-main"><div className="exception-title-row"><strong>{row.entity}</strong><span className="region-pill">{row.region}</span></div><p>{exceptionDescriptions[row.entity] ?? 'Sample variance flagged for regional follow-up.'}</p><div className="exception-meta">Submitted by {row.submittedBy} <span>·</span> {row.submitted}</div></div><div className="exception-impact"><span>VARIANCE · USD</span><strong className={`mono ${row.variance < 0 ? 'negative' : 'positive'}`}>{fmtShortUSD(row.variance)}</strong></div><button className="button-outline" disabled title="Exception management is not persisted" data-testid={`button-exception-review-${i}`}>Review <ArrowRight size={14} /></button></article>)}</div>}
+      {!rows.length ? <EmptyState title="No exceptions in this region" detail="The selected region has no exception records in the current illustrative sample." /> : <div className="exception-cards">{rows.map((row, i) => <article className="exception-card" key={row.entity} data-testid={`card-exception-${i}`}><div className="exception-rank">0{i + 1}</div><div className="exception-main"><div className="exception-title-row"><strong>{row.entity}</strong><span className="region-pill">{row.region}</span></div><p>{exceptionDescriptions[row.entity] ?? 'Illustrative exception status; no calculated financial variance is attached.'}</p><div className="exception-meta">Submitted by {row.submittedBy} <span>·</span> {row.submitted}</div></div><div className="exception-impact"><span>STATUS</span><strong className="mono">Open</strong></div><button className="button-outline" disabled title="Exception management is not persisted" data-testid={`button-exception-review-${i}`}>Review <ArrowRight size={14} /></button></article>)}</div>}
     </section>
     <div className="boundary-callout"><ShieldCheck size={17} /><div><strong>Exception workflow is not connected</strong><span>Review decisions, comments and exception resolution cannot be saved in this demonstration.</span></div></div>
   </div>;

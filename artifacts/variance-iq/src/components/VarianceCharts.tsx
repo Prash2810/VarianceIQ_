@@ -1,26 +1,26 @@
 import { useMemo } from 'react';
-import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
-import { trendData, type Region } from '@/data/sampleData';
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import {
+  COMPARISON_OPTIONS,
+  getFinancialSummary,
+  getRegionalVarianceBreakdown,
+  priorMonthMovements,
+  trendData,
+  type Region,
+  type VarianceComparison,
+} from '@/data/sampleData';
 
-type Props = { region: Region | 'All regions'; comparison: string };
-
-const regionSeries = {
-  Americas: { factor: 1.48, offset: 0 },
-  EMEA: { factor: 0.91, offset: 0.25 },
-  APAC: { factor: 0.67, offset: -0.05 },
-  'All regions': { factor: 1, offset: 0 },
-};
+type Props = { region: Region | 'All regions'; comparison: VarianceComparison };
 
 export function TrendChart({ region, comparison }: Props) {
   const series = useMemo(() => {
-    const { factor, offset } = regionSeries[region];
-    const baseKey = comparison.includes('Approved Budget') ? 'budget' : 'prior';
+    const baseKey = comparison === COMPARISON_OPTIONS[1] ? 'budget' : 'prior';
     return trendData.map((point) => ({
       month: point.month,
-      current: point.current * factor + offset,
-      baseline: point[baseKey] * factor + offset,
+      current: point.current,
+      baseline: point[baseKey],
     }));
-  }, [region, comparison]);
+  }, [comparison]);
 
   const min = Math.floor(Math.min(...series.map((p) => p.baseline)) * 2) / 2 - .5;
   const max = Math.ceil(Math.max(...series.map((p) => p.current)) * 2) / 2 + .5;
@@ -37,12 +37,12 @@ export function TrendChart({ region, comparison }: Props) {
           <h2>Depreciation trend</h2>
         </div>
         <div className="chart-legend" aria-label="Chart legend">
-          <span><i className="legend-dot legend-current" />Current forecast</span>
-          <span><i className="legend-dot legend-baseline" />{comparison.includes('Approved Budget') ? 'Approved budget' : 'Prior month'}</span>
+          <span><i className="legend-dot legend-current" />Consolidated current forecast</span>
+          <span><i className="legend-dot legend-baseline" />{comparison === COMPARISON_OPTIONS[1] ? 'Approved budget' : 'Prior month'}</span>
         </div>
       </div>
       <div className="chart-wrap">
-        <svg viewBox="0 0 620 238" role="img" aria-label={`Illustrative FY2026 depreciation trend for ${region}`}>
+        <svg viewBox="0 0 620 238" role="img" aria-label={`Illustrative consolidated FY2026 depreciation trend; region filter is ${region}`}>
           <defs>
             <linearGradient id="trend-fill" x1="0" x2="0" y1="0" y2="1">
               <stop offset="0%" stopColor="#2f75b8" stopOpacity=".16" />
@@ -61,19 +61,22 @@ export function TrendChart({ region, comparison }: Props) {
           {series.map((point, i) => <text key={`m-${point.month}`} x={x(i)} y="222" textAnchor="middle" className="chart-label">{point.month}</text>)}
         </svg>
       </div>
-      <div className="chart-note"><span className="note-bullet" />All figures are illustrative sample data · FY2026 · {region}</div>
+      <div className="chart-note"><span className="note-bullet" />Consolidated illustrative trend · FY2026 · region filter: {region}</div>
     </section>
   );
 }
 
-const regionBars = [
-  { label: 'Americas', amount: 742, color: '#315f8c' },
-  { label: 'EMEA', amount: 468, color: '#5b8ab2' },
-  { label: 'APAC', amount: 326, color: '#9ab8d0' },
-];
+const regionColors: Record<Region, string> = {
+  Americas: '#315f8c',
+  EMEA: '#5b8ab2',
+  APAC: '#9ab8d0',
+};
 
-export function RegionChart({ region, onSelect }: { region: Region | 'All regions'; onSelect: (region: Region | 'All regions') => void }) {
-  const visible = region === 'All regions' ? regionBars : regionBars.filter((r) => r.label === region);
+export function RegionChart({ region, comparison, onSelect }: { region: Region | 'All regions'; comparison: VarianceComparison; onSelect: (region: Region | 'All regions') => void }) {
+  const allRows = getRegionalVarianceBreakdown(comparison);
+  const visible = region === 'All regions' ? allRows : allRows.filter((item) => item.region === region);
+  const maxMagnitude = Math.max(1, ...allRows.map((item) => Math.abs(item.varianceUsd)));
+  const visibleTotal = visible.reduce((sum, item) => sum + item.varianceUsd, 0);
   return (
     <section className="panel region-chart-panel" data-testid="chart-region-variance">
       <div className="panel-heading">
@@ -82,43 +85,43 @@ export function RegionChart({ region, onSelect }: { region: Region | 'All region
       </div>
       <div className="region-bars">
         {visible.map((item) => (
-          <button className="region-bar-row" key={item.label} onClick={() => onSelect(item.label as Region)} data-testid={`button-region-chart-${item.label.toLowerCase()}`}>
-            <span className="region-bar-name">{item.label}</span>
-            <span className="region-bar-track"><span className="region-bar-fill" style={{ width: `${(item.amount / 742) * 100}%`, backgroundColor: item.color }} /></span>
-            <span className="region-bar-value mono">+${item.amount.toLocaleString()}</span>
+          <button className="region-bar-row" key={item.region} onClick={() => onSelect(item.region)} data-testid={`button-region-chart-${item.region.toLowerCase()}`}>
+            <span className="region-bar-name">{item.region}</span>
+            <span className="region-bar-track"><span className="region-bar-fill" style={{ width: `${(Math.abs(item.varianceUsd) / maxMagnitude) * 100}%`, backgroundColor: regionColors[item.region] }} /></span>
+            <span className={`region-bar-value mono ${item.varianceUsd < 0 ? 'negative' : ''}`}>{item.varianceUsd > 0 ? '+' : item.varianceUsd < 0 ? '−' : ''}${(Math.abs(item.varianceUsd) / 1000).toLocaleString()}k</span>
           </button>
         ))}
       </div>
-      <div className="region-total"><span>Consolidated variance</span><strong className="mono">${(visible.reduce((sum, item) => sum + item.amount, 0)).toLocaleString()}k</strong></div>
+      <div className="region-total"><span>{region === 'All regions' ? 'Consolidated variance' : 'Selected region variance'}</span><strong className="mono">{visibleTotal < 0 ? '−' : ''}${(Math.abs(visibleTotal) / 1000).toLocaleString()}k</strong></div>
       <div className="chart-note">Click a region to filter the workspace · Illustrative sample data</div>
     </section>
   );
 }
 
 export function VarianceBridge() {
+  const priorSummary = getFinancialSummary(COMPARISON_OPTIONS[0]);
   const items = [
-    { label: 'Prior month forecast', value: 6420, kind: 'base' },
-    { label: 'New assets', value: 438, kind: 'up' },
-    { label: 'Useful-life changes', value: 216, kind: 'up' },
-    { label: 'Retirements', value: -121, kind: 'down' },
-    { label: 'FX & other', value: 84, kind: 'up' },
+    { label: 'Prior month forecast', value: priorSummary.comparisonForecastUsd / 1000, kind: 'base' },
+    ...priorMonthMovements.map((movement) => ({
+      label: movement.driver,
+      value: movement.impact / 1000,
+      kind: movement.impact < 0 ? 'down' : 'up',
+    })),
   ];
-  const running: number[] = [];
-  let total = items[0].value;
-  items.forEach((item, i) => { if (i) total += item.value; running.push(total); });
-  const max = 7600;
+  const total = items.reduce((balance, item, index) => index === 0 ? item.value : balance + item.value, 0);
+  const max = Math.ceil(Math.max(...items.map((item) => Math.abs(item.value))) / 100) * 100;
   return (
     <section className="panel bridge-panel" data-testid="chart-variance-bridge">
-      <div className="panel-heading"><div><div className="eyebrow">Movement analysis · USD thousands</div><h2>What moved the forecast</h2></div><span className="sample-chip">Illustrative</span></div>
+      <div className="panel-heading"><div><div className="eyebrow">Prior month movement · USD thousands</div><h2>What moved the forecast</h2></div><span className="sample-chip">Illustrative</span></div>
       <div className="bridge-list">
         {items.map((item, i) => {
           const value = i === 0 ? item.value : Math.abs(item.value);
           const width = Math.max(5, (value / max) * 100);
-          const Icon = item.kind === 'up' ? ArrowUpRight : item.kind === 'down' ? ArrowDownRight : Minus;
+          const Icon = item.kind === 'up' ? ArrowUpRight : ArrowDownRight;
           return <div className="bridge-row" key={item.label}>
             <span className="bridge-label">{item.label}</span>
             <span className="bridge-track"><span className={`bridge-bar bridge-${item.kind}`} style={{ width: `${width}%` }} /></span>
-            <span className={`bridge-value mono ${item.kind === 'down' ? 'negative' : ''}`}><Icon size={13} />{item.kind === 'base' ? '' : item.value > 0 ? '+' : '−'}${Math.abs(item.value).toLocaleString()}</span>
+            <span className={`bridge-value mono ${item.kind === 'down' ? 'negative' : ''}`}>{item.kind !== 'base' && <Icon size={13} />}{item.kind === 'base' ? '' : item.value > 0 ? '+' : '−'}${Math.abs(item.value).toLocaleString()}</span>
           </div>;
         })}
       </div>
