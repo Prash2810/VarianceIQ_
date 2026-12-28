@@ -22,7 +22,7 @@ const result = {
   fiscalYear: 2026,
   currency: "USD",
   dataSource: "uploaded-workbook",
-  persisted: false,
+  persisted: true,
   comparison: "Current Forecast vs Prior Month Forecast",
   analysis: {
     comparison: "Current Forecast vs Prior Month Forecast",
@@ -71,6 +71,7 @@ test("builds only an aggregated commentary summary with anonymous building group
   const request = toVarianceCommentaryInput(result);
 
   assert.equal(request.comparison, result.comparison);
+  assert.equal(request.persisted, false);
   assert.equal(request.total.varianceUsd, 100);
   assert.equal(request.reconciliation.status, "WARNING");
   assert.equal(request.byBuilding[0].buildingGroup, "Building group 01");
@@ -82,13 +83,13 @@ test("builds only an aggregated commentary summary with anonymous building group
   assert.deepEqual(result, before);
 });
 
-test("rejects a response that is not a temporary workbook analysis", () => {
+test("rejects a response that is not a saved workbook analysis", () => {
   assert.throws(
     () =>
       toVarianceCommentaryInput({
         ...result,
         dataSource: "sample-data",
       } as unknown as VarianceWorkbookAnalysisResponse),
-    /temporary workbook analysis/i,
+    /saved workbook analysis/i,
   );
 });

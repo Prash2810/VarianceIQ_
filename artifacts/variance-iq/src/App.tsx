@@ -2,9 +2,11 @@ import { createContext, useContext, useEffect, useReducer, useState } from 'reac
 import { zodResolver } from '@hookform/resolvers/zod';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  useGetLatestVarianceWorkbookSubmission,
   useAnalyzeVarianceWorkbook,
   type VarianceWorkbookAnalysisResponse,
   type VarianceWorkbookUploadError,
+  type WorkbookPersistenceError,
 } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -41,14 +43,19 @@ import {
 import {
   getOverviewComparison,
   getOverviewDataSource,
+  initialWorkbookSessionState,
   workbookSessionReducer,
+  type WorkbookSessionState,
 } from '@/data/workbookSession';
 
 type Role = 'analyst' | 'admin';
 type PageKey = 'overview' | 'upload' | 'analysis' | 'approvals' | 'submissions' | 'regional' | 'exceptions' | 'audit';
 type WorkbookSessionContextValue = {
+  session: WorkbookSessionState;
   uploadedResult: VarianceWorkbookAnalysisResponse | null;
-  setUploadedResult: (result: VarianceWorkbookAnalysisResponse | null) => void;
+  setUploadedResult: (result: VarianceWorkbookAnalysisResponse) => void;
+  markPersistenceUnavailable: () => void;
+  retryLatestSubmission: () => void;
 };
 const WorkbookSessionContext = createContext<WorkbookSessionContextValue | null>(null);
 function useWorkbookSession() {
@@ -117,7 +124,7 @@ function RoleSelection() {
           <button className="role-card role-card-admin" onClick={() => setLocation('/admin/overview')} data-testid="button-select-admin">
             <div className="role-card-icon"><Users size={20} /></div><div className="role-card-content"><strong>Admin / Regional Consolidator</strong><span>See submission health across regions, focus exceptions and inspect activity history.</span><div className="role-card-meta">5 WORKSPACE AREAS <span><ArrowRight size={14} /></span></div></div>
           </button>
-          <div className="role-disclaimer"><LockKeyhole size={14} /> Demonstration workspace · sample data only</div>
+          <div className="role-disclaimer"><LockKeyhole size={14} /> Sample data appears only when no saved workbook exists</div>
         </section>
       </div>
       <div className="role-footer"><span>VarianceIQ <span className="footer-separator">/</span> FY2026</span><span>ILLUSTRATIVE DATA · USD</span></div>
@@ -154,19 +161,43 @@ function Sidebar({ role, page, region, onMenu }: { role: Role; page: PageKey; re
 }
 
 function Workspace({ page, role }: { page: PageKey; role: Role }) {
-  const { uploadedResult, setUploadedResult } = useWorkbookSession();
+  const {
+    session,
+    uploadedResult,
+    setUploadedResult,
+    markPersistenceUnavailable,
+    retryLatestSubmission,
+  } = useWorkbookSession();
   const [region, setRegion] = useState<Region | 'All regions'>('All regions');
-  const initialComparison = role === 'analyst' && uploadedResult
+  const initialComparison = uploadedResult
     ? uploadedResult.comparison
     : COMPARISON_OPTIONS[0];
   const [comparison, setComparison] = useState<VarianceComparison>(initialComparison);
   const [mobileNav, setMobileNav] = useState(false);
   const [activeKpi, setActiveKpi] = useState<string | null>(null);
   const [noticePanel, setNoticePanel] = useState<'help' | 'notifications' | null>(null);
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    if (uploadedResult) setComparison(uploadedResult.comparison);
+  }, [uploadedResult]);
+  if (session.status === 'loading') {
+    return <main className="role-screen" role="status"><div className="role-pick"><span className="eyebrow">FY2026 SAVED RESULTS</span><h2>Loading saved workbook…</h2></div></main>;
+  }
+  if (session.status === 'unavailable' && !uploadedResult) {
+    return <main className="role-screen"><section className="role-pick" role="alert" data-testid="persistence-unavailable">
+      <span className="eyebrow">SAVED WORKBOOK UNAVAILABLE</span>
+      <h2>Saved results could not be loaded</h2>
+      <p>Persistent storage is unavailable. Sample figures are hidden until the saved workbook state can be confirmed.</p>
+      <div className="uploaded-overview-actions">
+        <button className="button-primary" onClick={retryLatestSubmission} data-testid="button-retry-saved-results">Retry</button>
+        <button className="button-outline" onClick={() => setLocation('/')} data-testid="button-back-to-workspace-selection">Workspace selection</button>
+      </div>
+    </section></main>;
+  }
   const uploadedOverview = page === 'overview' &&
-    getOverviewDataSource(role, uploadedResult) === 'uploaded';
+    getOverviewDataSource(session) === 'uploaded';
   const displayedComparison = uploadedOverview
-    ? getOverviewComparison(role, uploadedResult, comparison)
+    ? getOverviewComparison(session, comparison)
     : comparison;
   const activeLink = ROUTES[role].find((item) => item.key === page);
   const title = activeLink?.label ?? 'Overview';
@@ -178,13 +209,13 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation" data-testid="button-toggle-menu">{mobileNav ? <X size={20} /> : <Menu size={20} />}</button>
           <div className="breadcrumb"><span>FY2026</span><ChevronRight size={14} /><strong>{title}</strong></div>
-          <div className="topbar-actions"><span className="demo-label"><span className="demo-dot" />{page === 'upload' ? 'Temporary upload analysis' : uploadedOverview ? 'Uploaded workbook results' : 'Sample workspace'}</span><button className="icon-button" aria-label="Help" onClick={() => setNoticePanel(noticePanel === 'help' ? null : 'help')} data-testid="button-help"><CircleHelp size={18} /></button><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNoticePanel(noticePanel === 'notifications' ? null : 'notifications')} data-testid="button-notifications"><Bell size={18} /><i /></button><div className="topbar-avatar">{role === 'analyst' ? 'MC' : 'JR'}</div></div>
+          <div className="topbar-actions"><span className="demo-label"><span className="demo-dot" />{page === 'upload' ? 'Saved workbook intake' : uploadedOverview ? 'Uploaded workbook results' : 'Sample workspace'}</span><button className="icon-button" aria-label="Help" onClick={() => setNoticePanel(noticePanel === 'help' ? 'help' : null)} data-testid="button-help"><CircleHelp size={18} /></button><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNoticePanel(noticePanel === 'notifications' ? 'notifications' : null)} data-testid="button-notifications"><Bell size={18} /><i /></button><div className="topbar-avatar">{role === 'analyst' ? 'MC' : 'JR'}</div></div>
         </header>
-        {noticePanel && <div className="notice-popover" data-testid={`panel-${noticePanel}`}><button className="notice-close" onClick={() => setNoticePanel(null)} aria-label="Close panel" data-testid="button-close-notice"><X size={14} /></button><div className="eyebrow">{noticePanel === 'help' ? 'WORKSPACE GUIDE' : 'ACTIVITY'}</div><strong>{noticePanel === 'help' ? 'VarianceIQ demo workspace' : 'You’re up to date'}</strong><span>{noticePanel === 'help' ? 'Use the region and comparison filters to explore illustrative FY2026 USD figures. Workbook analysis is deterministic and in memory. Optional AI commentary is available on uploaded results when configured; storage and approvals are not connected.' : 'There are no live notifications in this sample-only workspace.'}</span></div>}
+          {noticePanel && <div className="notice-popover" data-testid={`panel-${noticePanel}`}><button className="notice-close" onClick={() => setNoticePanel(null)} aria-label="Close panel" data-testid="button-close-notice"><X size={14} /></button><div className="eyebrow">{noticePanel === 'help' ? 'WORKSPACE GUIDE' : 'ACTIVITY'}</div><strong>{noticePanel === 'help' ? 'VarianceIQ workspace' : 'You’re up to date'}</strong><span>{noticePanel === 'help' ? 'Uploaded workbook analyses are saved as sanitized aggregates and shared across role workspaces. Optional AI commentary and approval actions remain separate.' : 'There are no live notifications in this sample-only workspace.'}</span></div>}
         <div className="content-area">
           <div className="page-heading">
             <div><div className="heading-kicker">{role === 'analyst' ? 'ANALYST WORKSPACE' : 'CONSOLIDATION DESK'} <span>·</span> FY2026</div><h1>{title}</h1><p>{pageDescription(page, role)}</p></div>
-            <div className="page-heading-meta"><span className="updated-label"><Clock3 size={13} /> Updated {FY2026_DEMO_REPORTING_DATE}</span><span className="illustrative-tag">{page === 'upload' ? 'UPLOAD WORKBENCH · NOT PERSISTED' : uploadedOverview ? 'UPLOADED WORKBOOK · SESSION ONLY' : 'ILLUSTRATIVE SAMPLE DATA'}</span></div>
+            <div className="page-heading-meta"><span className="updated-label"><Clock3 size={13} /> Updated {uploadedOverview && uploadedResult ? new Date(uploadedResult.updatedAt).toLocaleDateString('en-US') : FY2026_DEMO_REPORTING_DATE}</span><span className="illustrative-tag">{page === 'upload' ? 'UPLOAD WORKBENCH · SAVED RESULTS' : uploadedOverview ? 'UPLOADED WORKBOOK · SAVED' : 'ILLUSTRATIVE SAMPLE DATA'}</span></div>
           </div>
           <div className="global-filters">
             <div className="filter-group"><label htmlFor="region-filter"><Filter size={14} /> REGION</label><select id="region-filter" value={region} onChange={(event) => setRegion(event.target.value as Region | 'All regions')} data-testid="select-region-filter"><option>All regions</option><option>Americas</option><option>EMEA</option><option>APAC</option></select></div>
@@ -192,8 +223,8 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
             <div className="filter-group comparison-filter"><label htmlFor="comparison-filter">COMPARE</label><select id="comparison-filter" value={displayedComparison} disabled={uploadedOverview} title={uploadedOverview ? 'This workbook was analyzed using the selected comparison. Choose another comparison on Upload Workbook and analyze again.' : undefined} onChange={(event) => setComparison(event.target.value as VarianceComparison)} data-testid="select-comparison"><option>{COMPARISON_OPTIONS[0]}</option><option>{COMPARISON_OPTIONS[1]}</option></select></div>
             <div className="filter-context"><span className="filter-context-dot" /> Currency <strong>USD</strong><span className="filter-context-divider" /> Period <strong>FY2026</strong></div>
           </div>
-          <PageContent page={page} role={role} region={region} comparison={displayedComparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} setComparison={setComparison} uploadedResult={uploadedResult} setUploadedResult={setUploadedResult} />
-          <footer className="workspace-footer"><span>VarianceIQ <i>·</i> FY2026 depreciation analysis</span><span>{page === 'upload' || uploadedOverview ? 'Uploaded workbook results are temporary' : 'Illustrative sample data only'} <i>·</i> USD</span></footer>
+          <PageContent page={page} role={role} region={region} comparison={displayedComparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} setComparison={setComparison} uploadedResult={uploadedResult} setUploadedResult={setUploadedResult} markPersistenceUnavailable={markPersistenceUnavailable} />
+          <footer className="workspace-footer"><span>VarianceIQ <i>·</i> FY2026 depreciation analysis</span><span>{uploadedOverview ? 'Saved workbook result · pending / unreviewed' : 'Illustrative sample data only'} <i>·</i> USD</span></footer>
         </div>
       </main>
     </div>
@@ -203,7 +234,7 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
 function pageDescription(page: PageKey, role: Role) {
   const descriptions: Record<PageKey, string> = {
     overview: role === 'analyst' ? 'A clear view of your forecast, movement and review queue.' : 'Regional coverage, submission health and the exceptions that need attention.',
-    upload: 'Validate and analyze the supported FY2026 depreciation workbook without saving it.',
+    upload: 'Validate and analyze the supported FY2026 workbook, then save its sanitized result.',
     analysis: 'Trace forecast movement against your selected comparison baseline.',
     approvals: 'Review status and outstanding actions for submitted workbooks.',
     submissions: 'Track incoming regional workbooks and their current status.',
@@ -214,22 +245,23 @@ function pageDescription(page: PageKey, role: Role) {
   return descriptions[page];
 }
 
-function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, setRegion, setComparison, uploadedResult, setUploadedResult }: {
+function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, setRegion, setComparison, uploadedResult, setUploadedResult, markPersistenceUnavailable }: {
   page: PageKey; role: Role; region: Region | 'All regions'; comparison: VarianceComparison;
   activeKpi: string | null; setActiveKpi: (key: string | null) => void;
   setRegion: (region: Region | 'All regions') => void;
   setComparison: (comparison: VarianceComparison) => void;
   uploadedResult: VarianceWorkbookAnalysisResponse | null;
-  setUploadedResult: (result: VarianceWorkbookAnalysisResponse | null) => void;
+  setUploadedResult: (result: VarianceWorkbookAnalysisResponse) => void;
+  markPersistenceUnavailable: () => void;
 }) {
-  if (page === 'upload') return <UploadPage comparison={comparison} setComparison={setComparison} result={uploadedResult} setUploadedResult={setUploadedResult} />;
+  if (page === 'upload') return <UploadPage comparison={comparison} setComparison={setComparison} result={uploadedResult} setUploadedResult={setUploadedResult} markPersistenceUnavailable={markPersistenceUnavailable} />;
   if (page === 'approvals') return <ApprovalsPage region={region} />;
-  if (page === 'submissions') return <SubmissionsPage region={region} />;
+  if (page === 'submissions') return <SubmissionsPage region={region} savedSubmission={uploadedResult} />;
   if (page === 'regional') return <RegionalPage region={region} comparison={comparison} onSelect={setRegion} />;
   if (page === 'exceptions') return <ExceptionsPage region={region} />;
   if (page === 'audit') return <AuditPage />;
   if (page === 'analysis') return <AnalysisPage region={region} comparison={comparison} onSelect={setRegion} />;
-  return <OverviewPage role={role} region={region} comparison={comparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} onRegionSelect={setRegion} uploadedResult={uploadedResult} onReturnToSample={() => setUploadedResult(null)} />;
+  return <OverviewPage role={role} region={region} comparison={comparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} onRegionSelect={setRegion} uploadedResult={uploadedResult} />;
 }
 
 function KpiCard({ label, value, detail, trend, tone, active, onClick, id }: { label: string; value: string; detail: string; trend?: string; tone?: string; active?: boolean; onClick: () => void; id: string }) {
@@ -242,7 +274,7 @@ function KpiCard({ label, value, detail, trend, tone, active, onClick, id }: { l
   );
 }
 
-function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onRegionSelect, uploadedResult, onReturnToSample }: {
+function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onRegionSelect, uploadedResult }: {
   role: Role;
   region: Region | 'All regions';
   comparison: VarianceComparison;
@@ -250,15 +282,14 @@ function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onReg
   setActiveKpi: (key: string | null) => void;
   onRegionSelect: (region: Region | 'All regions') => void;
   uploadedResult: VarianceWorkbookAnalysisResponse | null;
-  onReturnToSample: () => void;
 }) {
-  if (getOverviewDataSource(role, uploadedResult) === 'uploaded' && uploadedResult) {
-    return <UploadedAnalystOverview
+  if (uploadedResult) {
+    return <UploadedWorkbookOverview
+      role={role}
       region={region}
       result={uploadedResult}
       activeKpi={activeKpi}
       setActiveKpi={setActiveKpi}
-      onReturnToSample={onReturnToSample}
     />;
   }
   const visibleSubs = filteredByRegion(submissions, region);
@@ -295,20 +326,21 @@ function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onReg
   </div>;
 }
 
-function UploadedAnalystOverview({
+function UploadedWorkbookOverview({
+  role,
   region,
   result,
   activeKpi,
   setActiveKpi,
-  onReturnToSample,
 }: {
+  role: Role;
   region: Region | 'All regions';
   result: VarianceWorkbookAnalysisResponse;
   activeKpi: string | null;
   setActiveKpi: (key: string | null) => void;
-  onReturnToSample: () => void;
 }) {
   const analysis = result.analysis;
+  const roleLabel = role === 'analyst' ? 'Analyst' : 'Admin';
   const summary = region === 'All regions'
     ? analysis.total
     : analysis.byRegion.find((item) => item.region === region) ?? null;
@@ -316,9 +348,6 @@ function UploadedAnalystOverview({
     (item) => region === 'All regions' || item.region === region,
   );
   const visibleBuildings = analysis.byBuilding.filter(
-    (item) => region === 'All regions' || item.region === region,
-  );
-  const visibleProjects = analysis.byProject.filter(
     (item) => region === 'All regions' || item.region === region,
   );
   const materialityLabel = summary
@@ -345,25 +374,24 @@ function UploadedAnalystOverview({
     },
     {
       id: 'records',
-      label: 'Analysis records',
-      value: `${visibleProjects.length}`,
-      detail: `${region} · temporary workbook result`,
+      label: 'Validated records',
+      value: `${result.validation.analysisRecords}`,
+      detail: 'Across the saved workbook',
     },
   ];
   const visibleTitle = activeKpi
     ? cards.find((card) => card.id === activeKpi)?.label
     : null;
 
-  return <div className="page-stack fade-in" data-testid="uploaded-analyst-overview">
+  return <div className="page-stack fade-in" data-testid="uploaded-workbook-overview">
     <section className="uploaded-overview-banner" data-testid="uploaded-overview-banner">
       <div>
-        <div className="eyebrow">UPLOADED WORKBOOK RESULTS · SESSION ONLY</div>
-        <strong>Analyst Overview is using this workbook</strong>
-        <span>{result.comparison} · Results remain in memory for this browser session and are not saved. Refreshing returns to illustrative sample data.</span>
+        <div className="eyebrow">UPLOADED WORKBOOK RESULTS · SAVED</div>
+        <strong>{roleLabel} Overview is using the latest saved workbook</strong>
+        <span>{result.filename} · {result.comparison} · Saved {new Date(result.createdAt).toLocaleString('en-US')} · Pending / unreviewed</span>
       </div>
       <div className="uploaded-overview-actions">
-        <Link href="/analyst/upload" className="button-outline" data-testid="link-analyze-another-comparison">Analyze another comparison</Link>
-        <button className="button-outline" onClick={onReturnToSample} data-testid="button-return-to-sample-data">Return to sample data</button>
+        <Link href={role === 'admin' ? '/admin/submissions' : '/analyst/upload'} className="button-outline" data-testid="link-analyze-another-comparison">{role === 'admin' ? 'View saved submission' : 'Analyze another comparison'}</Link>
       </div>
     </section>
 
@@ -452,11 +480,12 @@ function AnalysisPage({ region, comparison, onSelect }: { region: Region | 'All 
   </div>;
 }
 
-function UploadPage({ comparison, setComparison, result, setUploadedResult }: {
+function UploadPage({ comparison, setComparison, result, setUploadedResult, markPersistenceUnavailable }: {
   comparison: VarianceComparison;
   setComparison: (comparison: VarianceComparison) => void;
   result: VarianceWorkbookAnalysisResponse | null;
-  setUploadedResult: (result: VarianceWorkbookAnalysisResponse | null) => void;
+  setUploadedResult: (result: VarianceWorkbookAnalysisResponse) => void;
+  markPersistenceUnavailable: () => void;
 }) {
   const form = useForm<UploadFormValues>({
     resolver: zodResolver(uploadFormSchema),
@@ -483,7 +512,6 @@ function UploadPage({ comparison, setComparison, result, setUploadedResult }: {
   }, [comparison, form.setValue]);
 
   const onSubmit = (values: UploadFormValues) => {
-    setUploadedResult(null);
     setServerIssues([]);
     setRequestError(null);
     setUploadProgress(0);
@@ -498,9 +526,13 @@ function UploadPage({ comparison, setComparison, result, setUploadedResult }: {
         },
         onError: (error) => {
           const uploadError = error as Error & {
-            data?: VarianceWorkbookUploadError | null;
+            data?: (VarianceWorkbookUploadError | WorkbookPersistenceError) | null;
           };
-          setServerIssues(uploadError.data?.issues ?? []);
+          const persistenceError =
+            uploadError.data && 'code' in uploadError.data &&
+            uploadError.data.code === 'WORKBOOK_PERSISTENCE_UNAVAILABLE';
+          if (persistenceError) markPersistenceUnavailable();
+          setServerIssues(uploadError.data && 'issues' in uploadError.data ? uploadError.data.issues ?? [] : []);
           setRequestError(
             uploadError.data?.error ?? 'The workbook could not be analyzed. Check the file and try again.',
           );
@@ -511,7 +543,7 @@ function UploadPage({ comparison, setComparison, result, setUploadedResult }: {
   };
 
   return <div className="page-stack fade-in">
-    <div className="upload-layout">
+     <div className="upload-layout">
       <section className="panel upload-panel">
         <div className="panel-heading"><div><div className="eyebrow">FY2026 WORKBOOK INTAKE</div><h2>Analyze a supported workbook</h2></div><span className="step-counter">XLSX <span>/ 10 MB MAX</span></span></div>
         <Form {...form}>
@@ -528,7 +560,6 @@ function UploadPage({ comparison, setComparison, result, setUploadedResult }: {
                     onBlur={field.onBlur}
                     onChange={(event) => {
                       field.onChange(event.target.files?.[0]);
-                      setUploadedResult(null);
                       setServerIssues([]);
                       setRequestError(null);
                     }}
@@ -550,7 +581,6 @@ function UploadPage({ comparison, setComparison, result, setUploadedResult }: {
                       const nextComparison = event.target.value as VarianceComparison;
                       field.onChange(nextComparison);
                       setComparison(nextComparison);
-                      setUploadedResult(null);
                     }}
                     data-testid="select-upload-comparison"
                   >
@@ -585,9 +615,9 @@ function UploadPage({ comparison, setComparison, result, setUploadedResult }: {
           <div className="field-label">ANALYSIS SCOPE <span>Full workbook</span></div><div className="field-display"><span className="field-region-dot" /> Americas · EMEA · APAC</div>
         </div>
       </section>
-      <aside className="panel upload-guidance"><div className="guidance-mark"><BookOpenCheck size={18} /></div><div className="eyebrow">SUPPORTED TEMPLATE</div><h2>Before you begin</h2><ul><li><span>01</span><p>Use the VarianceIQ FY2026 synthetic v3 workbook with its required sheets and headers.</p></li><li><span>02</span><p>Jan–Oct values are actuals; Nov–Dec values are forecast. Blank months and unavailable formula results are rejected.</p></li><li><span>03</span><p>Analyst categories come from Project_Changes. The selected comparison is the only baseline used.</p></li></ul><div className="guidance-foot"><LockKeyhole size={14} /> Uploaded data is analyzed in memory and not saved.</div></aside>
+      <aside className="panel upload-guidance"><div className="guidance-mark"><BookOpenCheck size={18} /></div><div className="eyebrow">SUPPORTED TEMPLATE</div><h2>Before you begin</h2><ul><li><span>01</span><p>Use the VarianceIQ FY2026 synthetic v3 workbook with its required sheets and headers.</p></li><li><span>02</span><p>Jan–Oct values are actuals; Nov–Dec values are forecast. Blank months and unavailable formula results are rejected.</p></li><li><span>03</span><p>Analyst categories come from Project_Changes. The selected comparison is the only baseline used.</p></li></ul><div className="guidance-foot"><LockKeyhole size={14} /> Sanitized aggregates are saved; the workbook file is not retained.</div></aside>
     </div>
-    {result ? <UploadedWorkbookResult result={result} /> : <div className="sample-notice"><ShieldCheck size={16} /><span>Uploaded workbooks are not persisted. The sample submissions below remain illustrative only and are not results from the selected workbook.</span></div>}
+     {result ? <UploadedWorkbookResult result={result} /> : <div className="sample-notice"><ShieldCheck size={16} /><span>No saved workbook submission is available yet. Analysis will be saved to the workspace database when upload succeeds.</span></div>}
     <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">ILLUSTRATIVE SAMPLE ACTIVITY</div><h2>Latest sample submissions</h2></div><span className="sample-chip">Not uploaded results</span></div><SubmissionTable rows={submissions.slice(0, 3)} compact /></section>
   </div>;
 }
@@ -642,8 +672,8 @@ function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisRe
 
   return <section className="uploaded-result page-stack" aria-label="Uploaded workbook analysis results" data-testid="uploaded-workbook-result">
     <div className="uploaded-result-heading">
-      <div><div className="eyebrow">UPLOADED WORKBOOK · TEMPORARY RESULT</div><h2>Deterministic FY2026 analysis</h2><p>{result.comparison} · {result.currency} · {result.fiscalYear}</p></div>
-      <span className="sample-chip">Not persisted</span>
+      <div><div className="eyebrow">SAVED WORKBOOK · DETERMINISTIC RESULT</div><h2>Deterministic FY2026 analysis</h2><p>{result.filename} · {result.comparison} · {result.currency} · {result.fiscalYear}</p></div>
+      <span className="sample-chip">Pending / unreviewed</span>
     </div>
     <div className="upload-result-kpis">
       <div className="upload-result-kpi"><span>Current FY2026</span><strong className="mono">{fmtExactUSD(total.currentFy2026Usd)}</strong><small>Jan–Oct actuals + Nov–Dec forecast</small></div>
@@ -711,7 +741,7 @@ function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisRe
         <div><h3>Scenarios · {scenarioWarnings.length} warnings · {scenarioFailures.length} failures · FAR {reconciliation.farStatus}</h3>{reconciliation.scenarioChecks.map((check) => <div className="upload-check-row" key={check.check}><span className={check.computedStatus === 'PASS' ? 'positive' : check.computedStatus === 'WARNING' || check.computedStatus === 'UNVERIFIED' ? 'status-warning-text' : 'negative'}>{check.computedStatus}</span><div><strong>{check.check}</strong><small>{check.detail}</small></div></div>)}{reconciliation.farChecks.map((check) => <div className="upload-check-row" key={check.projectId}><span className={check.computedStatus === 'PASS' ? 'positive' : 'negative'}>{check.computedStatus}</span><div><strong>{check.projectId} · {check.assetId}</strong><small>{check.detail} · Capex delta {fmtExactUSD(check.capexDifferenceUsd)}; Nov {fmtExactUSD(check.novemberDifferenceUsd)}; Dec {fmtExactUSD(check.decemberDifferenceUsd)}</small></div></div>)}</div>
       </div>
     </details>
-    <div className="boundary-callout"><ShieldCheck size={17} /><div><strong>Deterministic analysis · not persisted</strong><span>Financial calculations and workbook controls remain deterministic. Optional AI commentary is a separate draft and cannot change analyst categories, amounts, materiality flags or reconciliation statuses.</span></div></div>
+    <div className="boundary-callout"><ShieldCheck size={17} /><div><strong>Deterministic analysis · saved aggregate</strong><span>Sanitized financial aggregates and reconciliation results are saved. The raw workbook is not retained; AI commentary remains a separate draft and approval actions are not implemented.</span></div></div>
     <VarianceCommentaryPanel analysis={result} />
   </section>;
 }
@@ -725,17 +755,40 @@ function ApprovalsPage({ region }: { region: Region | 'All regions' }) {
   </div>;
 }
 
-function SubmissionsPage({ region }: { region: Region | 'All regions' }) {
+function SubmissionsPage({
+  region,
+  savedSubmission,
+}: {
+  region: Region | 'All regions';
+  savedSubmission: VarianceWorkbookAnalysisResponse | null;
+}) {
   const rows = filteredByRegion(submissions, region);
+  const savedSummary = savedSubmission
+    ? region === 'All regions'
+      ? savedSubmission.analysis.total
+      : savedSubmission.analysis.byRegion.find((item) => item.region === region) ?? null
+    : null;
   return <div className="page-stack fade-in">
+    {savedSubmission && <section className="panel table-panel" data-testid="saved-admin-submission">
+      <div className="panel-heading"><div><div className="eyebrow">LATEST SAVED WORKBOOK</div><h2>{savedSubmission.filename}</h2></div><span className="sample-chip">Pending / unreviewed</span></div>
+      {savedSummary ? <div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>COMPARISON</th><th>CURRENT FY2026</th><th>COMPARISON FY2026</th><th>VARIANCE</th><th>RECONCILIATION</th><th>REVIEW</th></tr></thead><tbody><tr>
+        <td>{savedSubmission.comparison}</td>
+        <td className="mono">{fmtExactUSD(savedSummary.currentFy2026Usd)}</td>
+        <td className="mono">{fmtExactUSD(savedSummary.comparisonFy2026Usd)}</td>
+        <td className="mono">{fmtVarianceUSD(savedSummary.varianceUsd)}</td>
+        <td>{savedSubmission.reconciliation.status}</td>
+        <td>Pending / unreviewed</td>
+      </tr></tbody></table></div> : <EmptyState title={`No saved workbook totals for ${region}`} detail="The latest saved submission does not include this region." />}
+      <div className="sample-notice"><ShieldCheck size={16} /><span>Saved {new Date(savedSubmission.createdAt).toLocaleString('en-US')}. No approval action or review workflow is implemented.</span></div>
+    </section>}
     <div className="submission-stats">
       <div className="mini-stat"><span>WORKBOOKS RECEIVED</span><strong>{getSubmissionCount(region)}</strong><small>illustrative sample records</small></div>
       <div className="mini-stat"><span>READY FOR REVIEW</span><strong>{rows.filter((r) => r.status === 'Ready for review').length}</strong><small>Sample status</small></div>
       <div className="mini-stat mini-stat-attention"><span>EXCEPTIONS</span><strong>{getExceptionCount(region)}</strong><small>Sample status</small></div>
       <div className="mini-stat"><span>LAST ACTIVITY</span><strong className="activity-date">{FY2026_DEMO_REPORTING_DATE}</strong><small>FY2026 · illustrative reporting date</small></div>
     </div>
-    <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">FY2026 · REGIONAL WORKBOOK INTAKE</div><h2>All submissions</h2></div><span className="result-count">{rows.length} sample records</span></div><SubmissionTable rows={rows} /></section>
-    <div className="sample-notice"><ShieldCheck size={16} /><span>All entity names, people, dates, amounts and statuses shown are illustrative sample data. No database persistence is connected.</span></div>
+    <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">ILLUSTRATIVE FY2026 ACTIVITY</div><h2>Sample submissions</h2></div><span className="result-count">{rows.length} sample records</span></div><SubmissionTable rows={rows} /></section>
+    <div className="sample-notice"><ShieldCheck size={16} /><span>The saved workbook above is a persistent database record. The separate sample submissions below remain illustrative only.</span></div>
   </div>;
 }
 
@@ -790,14 +843,43 @@ function AuditPage() {
 
 function AppRoutes() {
   const [location] = useLocation();
-  const [uploadedResult, dispatchWorkbookSession] = useReducer(workbookSessionReducer, null);
-  const setUploadedResult = (result: VarianceWorkbookAnalysisResponse | null) => {
-    dispatchWorkbookSession(result
-      ? { type: 'analysis-succeeded', result }
-      : { type: 'return-to-sample-data' });
+  const latestSubmissionQuery = useGetLatestVarianceWorkbookSubmission({
+    query: { retry: false, refetchOnWindowFocus: false },
+  });
+  const [session, dispatchWorkbookSession] = useReducer(
+    workbookSessionReducer,
+    initialWorkbookSessionState,
+  );
+  useEffect(() => {
+    if (latestSubmissionQuery.isSuccess) {
+      dispatchWorkbookSession({
+        type: 'latest-loaded',
+        result: latestSubmissionQuery.data.submission,
+      });
+    } else if (latestSubmissionQuery.isError) {
+      dispatchWorkbookSession({ type: 'latest-load-failed' });
+    }
+  }, [
+    latestSubmissionQuery.isSuccess,
+    latestSubmissionQuery.isError,
+    latestSubmissionQuery.data,
+  ]);
+  const uploadedResult = session.result;
+  const setUploadedResult = (result: VarianceWorkbookAnalysisResponse) =>
+    dispatchWorkbookSession({ type: 'analysis-succeeded', result });
+  const markPersistenceUnavailable = () =>
+    dispatchWorkbookSession({ type: 'persistence-failed' });
+  const retryLatestSubmission = () => {
+    void latestSubmissionQuery.refetch();
   };
   return (
-    <WorkbookSessionContext.Provider value={{ uploadedResult, setUploadedResult }}>
+    <WorkbookSessionContext.Provider value={{
+      session,
+      uploadedResult,
+      setUploadedResult: (result) => setUploadedResult(result),
+      markPersistenceUnavailable,
+      retryLatestSubmission,
+    }}>
       <ErrorBoundary resetKey={location}>
         <Switch>
           <Route path="/" component={RoleSelection} />

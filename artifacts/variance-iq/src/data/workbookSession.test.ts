@@ -4,6 +4,7 @@ import type { VarianceWorkbookAnalysisResponse } from "@workspace/api-client-rea
 import {
   getOverviewComparison,
   getOverviewDataSource,
+  initialWorkbookSessionState,
   workbookSessionReducer,
 } from "./workbookSession.ts";
 import { COMPARISON_OPTIONS } from "./sampleData.ts";
@@ -12,33 +13,64 @@ const uploadedResult = {
   comparison: COMPARISON_OPTIONS[1],
 } as VarianceWorkbookAnalysisResponse;
 
-test("session upload selects the analyst workbook view and leaves admin on sample data", () => {
-  const state = workbookSessionReducer(null, {
-    type: "analysis-succeeded",
+test("a saved workbook hydrates the same comparison for both dashboard roles after reload", () => {
+  const state = workbookSessionReducer(initialWorkbookSessionState, {
+    type: "latest-loaded",
     result: uploadedResult,
   });
 
-  assert.equal(getOverviewDataSource("analyst", state), "uploaded");
-  assert.equal(getOverviewDataSource("admin", state), "sample");
+  assert.equal(state.status, "ready");
+  assert.equal(getOverviewDataSource(state), "uploaded");
   assert.equal(
-    getOverviewComparison("analyst", state, COMPARISON_OPTIONS[0]),
+    getOverviewComparison(state, COMPARISON_OPTIONS[0]),
     COMPARISON_OPTIONS[1],
   );
   assert.equal(
-    getOverviewComparison("admin", state, COMPARISON_OPTIONS[0]),
-    COMPARISON_OPTIONS[0],
+    getOverviewComparison(state, COMPARISON_OPTIONS[0]),
+    COMPARISON_OPTIONS[1],
   );
 
-  // Route changes do not dispatch a session reset; the in-memory result remains available.
-  assert.equal(getOverviewDataSource("analyst", state), "uploaded");
+  const afterRoleSwitch = workbookSessionReducer(state, {
+    type: "latest-loaded",
+    result: uploadedResult,
+  });
+  assert.equal(getOverviewDataSource(afterRoleSwitch), "uploaded");
 });
 
-test("return to sample data and a fresh session clear the temporary result", () => {
-  const state = workbookSessionReducer(uploadedResult, {
-    type: "return-to-sample-data",
+test("an empty saved-submission response selects sample data", () => {
+  assert.equal(getOverviewDataSource(initialWorkbookSessionState), "loading");
+  const state = workbookSessionReducer(initialWorkbookSessionState, {
+    type: "latest-loaded",
+    result: null,
   });
 
-  assert.equal(state, null);
-  assert.equal(getOverviewDataSource("analyst", state), "sample");
-  assert.equal(getOverviewComparison("analyst", state, COMPARISON_OPTIONS[0]), COMPARISON_OPTIONS[0]);
+  assert.equal(state.status, "ready");
+  assert.equal(getOverviewDataSource(state), "sample");
+  assert.equal(
+    getOverviewComparison(state, COMPARISON_OPTIONS[0]),
+    COMPARISON_OPTIONS[0],
+  );
+});
+
+test("a persistence read or write failure does not fall back to sample data", () => {
+  const failedLoad = workbookSessionReducer(initialWorkbookSessionState, {
+    type: "latest-load-failed",
+  });
+  assert.equal(failedLoad.status, "unavailable");
+  assert.equal(getOverviewDataSource(failedLoad), "unavailable");
+
+  const failedFirstSave = workbookSessionReducer(
+    { result: null, status: "ready" },
+    { type: "persistence-failed" },
+  );
+  assert.equal(failedFirstSave.status, "unavailable");
+  assert.equal(getOverviewDataSource(failedFirstSave), "unavailable");
+
+  const failedReplacement = workbookSessionReducer(
+    { result: uploadedResult, status: "ready" },
+    { type: "persistence-failed" },
+  );
+  assert.equal(failedReplacement.status, "ready");
+  assert.equal(failedReplacement.result, uploadedResult);
+  assert.equal(getOverviewDataSource(failedReplacement), "uploaded");
 });

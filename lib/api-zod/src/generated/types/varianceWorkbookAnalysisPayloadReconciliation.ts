@@ -13,7 +13,7 @@ import type { WorkbookFarCheck } from './workbookFarCheck';
 import type { WorkbookPeriodTotals } from './workbookPeriodTotals';
 import type { WorkbookReconciliationStatus } from './workbookReconciliationStatus';
 
-export type VarianceWorkbookAnalysisResponseReconciliation = {
+export type VarianceWorkbookAnalysisPayloadReconciliation = {
   status: WorkbookReconciliationStatus;
   dollarControlStatus: WorkbookControlStatus;
   farStatus: WorkbookControlStatus;

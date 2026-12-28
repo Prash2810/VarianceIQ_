@@ -337,28 +337,28 @@ export interface WorkbookRecordLineage {
   categorySource: WorkbookRecordLineageCategorySource;
 }
 
-export type VarianceWorkbookAnalysisResponseFiscalYear = typeof VarianceWorkbookAnalysisResponseFiscalYear[keyof typeof VarianceWorkbookAnalysisResponseFiscalYear];
+export type VarianceWorkbookAnalysisPayloadFiscalYear = typeof VarianceWorkbookAnalysisPayloadFiscalYear[keyof typeof VarianceWorkbookAnalysisPayloadFiscalYear];
 
 
-export const VarianceWorkbookAnalysisResponseFiscalYear = {
+export const VarianceWorkbookAnalysisPayloadFiscalYear = {
   NUMBER_2026: 2026,
 } as const;
 
-export type VarianceWorkbookAnalysisResponseCurrency = typeof VarianceWorkbookAnalysisResponseCurrency[keyof typeof VarianceWorkbookAnalysisResponseCurrency];
+export type VarianceWorkbookAnalysisPayloadCurrency = typeof VarianceWorkbookAnalysisPayloadCurrency[keyof typeof VarianceWorkbookAnalysisPayloadCurrency];
 
 
-export const VarianceWorkbookAnalysisResponseCurrency = {
+export const VarianceWorkbookAnalysisPayloadCurrency = {
   USD: 'USD',
 } as const;
 
-export type VarianceWorkbookAnalysisResponseDataSource = typeof VarianceWorkbookAnalysisResponseDataSource[keyof typeof VarianceWorkbookAnalysisResponseDataSource];
+export type VarianceWorkbookAnalysisPayloadDataSource = typeof VarianceWorkbookAnalysisPayloadDataSource[keyof typeof VarianceWorkbookAnalysisPayloadDataSource];
 
 
-export const VarianceWorkbookAnalysisResponseDataSource = {
+export const VarianceWorkbookAnalysisPayloadDataSource = {
   'uploaded-workbook': 'uploaded-workbook',
 } as const;
 
-export type VarianceWorkbookAnalysisResponseReconciliation = {
+export type VarianceWorkbookAnalysisPayloadReconciliation = {
   status: WorkbookReconciliationStatus;
   dollarControlStatus: WorkbookControlStatus;
   farStatus: WorkbookControlStatus;
@@ -373,16 +373,48 @@ export type VarianceWorkbookAnalysisResponseReconciliation = {
   farChecks: WorkbookFarCheck[];
 };
 
-export interface VarianceWorkbookAnalysisResponse {
-  fiscalYear: VarianceWorkbookAnalysisResponseFiscalYear;
-  currency: VarianceWorkbookAnalysisResponseCurrency;
-  dataSource: VarianceWorkbookAnalysisResponseDataSource;
-  persisted: false;
+export interface VarianceWorkbookAnalysisPayload {
+  fiscalYear: VarianceWorkbookAnalysisPayloadFiscalYear;
+  currency: VarianceWorkbookAnalysisPayloadCurrency;
+  dataSource: VarianceWorkbookAnalysisPayloadDataSource;
   comparison: VarianceComparison;
   analysis: ComparisonAnalysisResult;
   validation: WorkbookValidationSummary;
-  reconciliation: VarianceWorkbookAnalysisResponseReconciliation;
+  reconciliation: VarianceWorkbookAnalysisPayloadReconciliation;
   recordLineage: WorkbookRecordLineage[];
+}
+
+export type VarianceWorkbookAnalysisResponseReviewStatus = typeof VarianceWorkbookAnalysisResponseReviewStatus[keyof typeof VarianceWorkbookAnalysisResponseReviewStatus];
+
+
+export const VarianceWorkbookAnalysisResponseReviewStatus = {
+  pending_unreviewed: 'pending_unreviewed',
+} as const;
+
+export type VarianceWorkbookAnalysisResponse = VarianceWorkbookAnalysisPayload & {
+  persisted: true;
+  submissionId: string;
+  /** @maxLength 255 */
+  filename: string;
+  createdAt: string;
+  updatedAt: string;
+  reviewStatus: VarianceWorkbookAnalysisResponseReviewStatus;
+};
+
+export interface LatestVarianceWorkbookSubmissionResponse {
+  submission: VarianceWorkbookAnalysisResponse | null;
+}
+
+export type WorkbookPersistenceErrorCode = typeof WorkbookPersistenceErrorCode[keyof typeof WorkbookPersistenceErrorCode];
+
+
+export const WorkbookPersistenceErrorCode = {
+  WORKBOOK_PERSISTENCE_UNAVAILABLE: 'WORKBOOK_PERSISTENCE_UNAVAILABLE',
+} as const;
+
+export interface WorkbookPersistenceError {
+  code: WorkbookPersistenceErrorCode;
+  error: string;
 }
 
 export interface CommentaryMateriality {

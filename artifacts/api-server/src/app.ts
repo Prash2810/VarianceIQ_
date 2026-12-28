@@ -1,17 +1,21 @@
 import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
-import { createRouter } from "./routes";
+import { createRouter } from "./routes/index.ts";
 import type { VarianceAnalyzer } from "./routes/variance/analyze";
-import type { WorkbookAnalyzer } from "./routes/variance/workbook-upload";
+import type {
+  WorkbookAnalyzer,
+} from "./routes/variance/workbook-upload";
+import type { WorkbookSubmissionStore } from "./lib/workbook-submission-store.ts";
 import type { VarianceCommentaryGenerator } from "./routes/variance/commentary";
-import { apiErrorHandler } from "./lib/api-error-handler";
-import { logger } from "./lib/logger";
+import { apiErrorHandler } from "./lib/api-error-handler.ts";
+import { logger } from "./lib/logger.ts";
 
 export function createApiApp(
   options: {
     varianceAnalyzer?: VarianceAnalyzer;
     workbookAnalyzer?: WorkbookAnalyzer;
+    workbookSubmissionStore?: WorkbookSubmissionStore;
     commentaryGenerator?: VarianceCommentaryGenerator;
   } = {},
 ): Express {

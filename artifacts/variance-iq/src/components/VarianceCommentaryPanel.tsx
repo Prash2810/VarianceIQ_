@@ -68,7 +68,7 @@ export function VarianceCommentaryPanel({
     } catch {
       setFailure({
         message:
-          "This commentary panel requires a successful temporary workbook analysis.",
+          "This commentary panel requires a successful saved workbook analysis.",
       });
     }
   };

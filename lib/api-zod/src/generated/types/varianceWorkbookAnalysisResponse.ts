@@ -5,23 +5,15 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { ComparisonAnalysisResult } from './comparisonAnalysisResult';
-import type { VarianceComparison } from './varianceComparison';
-import type { VarianceWorkbookAnalysisResponseCurrency } from './varianceWorkbookAnalysisResponseCurrency';
-import type { VarianceWorkbookAnalysisResponseDataSource } from './varianceWorkbookAnalysisResponseDataSource';
-import type { VarianceWorkbookAnalysisResponseFiscalYear } from './varianceWorkbookAnalysisResponseFiscalYear';
-import type { VarianceWorkbookAnalysisResponseReconciliation } from './varianceWorkbookAnalysisResponseReconciliation';
-import type { WorkbookRecordLineage } from './workbookRecordLineage';
-import type { WorkbookValidationSummary } from './workbookValidationSummary';
+import type { VarianceWorkbookAnalysisPayload } from './varianceWorkbookAnalysisPayload';
+import type { VarianceWorkbookAnalysisResponseReviewStatus } from './varianceWorkbookAnalysisResponseReviewStatus';
 
-export interface VarianceWorkbookAnalysisResponse {
-  fiscalYear: VarianceWorkbookAnalysisResponseFiscalYear;
-  currency: VarianceWorkbookAnalysisResponseCurrency;
-  dataSource: VarianceWorkbookAnalysisResponseDataSource;
-  persisted: false;
-  comparison: VarianceComparison;
-  analysis: ComparisonAnalysisResult;
-  validation: WorkbookValidationSummary;
-  reconciliation: VarianceWorkbookAnalysisResponseReconciliation;
-  recordLineage: WorkbookRecordLineage[];
-}
+export type VarianceWorkbookAnalysisResponse = VarianceWorkbookAnalysisPayload & {
+  persisted: true;
+  submissionId: string;
+  /** @maxLength 255 */
+  filename: string;
+  createdAt: Date;
+  updatedAt: Date;
+  reviewStatus: VarianceWorkbookAnalysisResponseReviewStatus;
+};

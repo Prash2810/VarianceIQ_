@@ -176,7 +176,7 @@ export const AnalyzeVarianceResponse = zod.object({
 
 
 /**
- * Parses the supported v3 depreciation workbook in memory, applies the selected comparison through the deterministic variance calculator, and reconciles source schedules to workbook controls. Uploaded data is not persisted and is not analyzed with AI.
+ * Parses the supported v3 depreciation workbook, applies the selected comparison through the deterministic variance calculator, reconciles source schedules to workbook controls, and saves a sanitized aggregate result. Raw workbook contents and project-level identifiers are not stored. No AI is used for calculations.
  * @summary Validate and analyze an FY2026 workbook
  */
 export const AnalyzeVarianceWorkbookBody = zod.object({
@@ -184,11 +184,14 @@ export const AnalyzeVarianceWorkbookBody = zod.object({
   "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget'])
 })
 
+export const analyzeVarianceWorkbookResponseTwoFilenameMax = 255;
+
+
+
 export const AnalyzeVarianceWorkbookResponse = zod.object({
   "fiscalYear": zod.literal(2026),
   "currency": zod.enum(['USD']),
   "dataSource": zod.enum(['uploaded-workbook']),
-  "persisted": zod.literal(false),
   "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget']),
   "analysis": zod.object({
   "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget']),
@@ -385,6 +388,233 @@ export const AnalyzeVarianceWorkbookResponse = zod.object({
   "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others']),
   "categorySource": zod.enum(['Project_Changes', 'AS1_FAR_source_schedule'])
 }))
+}).and(zod.object({
+  "persisted": zod.literal(true),
+  "submissionId": zod.uuid(),
+  "filename": zod.string().max(analyzeVarianceWorkbookResponseTwoFilenameMax),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "reviewStatus": zod.enum(['pending_unreviewed'])
+}))
+
+
+/**
+ * Returns the latest sanitized deterministic workbook analysis, or a null submission when no workbook has been saved.
+ * @summary Retrieve the latest saved workbook analysis
+ */
+export const getLatestVarianceWorkbookSubmissionResponseSubmissionOneTwoFilenameMax = 255;
+
+
+
+export const GetLatestVarianceWorkbookSubmissionResponse = zod.object({
+  "submission": zod.union([zod.object({
+  "fiscalYear": zod.literal(2026),
+  "currency": zod.enum(['USD']),
+  "dataSource": zod.enum(['uploaded-workbook']),
+  "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget']),
+  "analysis": zod.object({
+  "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget']),
+  "total": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}),
+  "byRegion": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC'])
+}))),
+  "byBuilding": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string()
+}))),
+  "byAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
+  "byProject": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "projectId": zod.string(),
+  "project": zod.string(),
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string(),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+})))
+}),
+  "validation": zod.object({
+  "status": zod.enum(['PASS', 'WARNING']),
+  "validatedSheetCount": zod.int(),
+  "sourceRowsCurrent": zod.int(),
+  "sourceRowsPrior": zod.int(),
+  "sourceRowsBudget": zod.int(),
+  "projectChangeRows": zod.int(),
+  "analysisRecords": zod.int(),
+  "farAssetsMerged": zod.int(),
+  "unlinkedAs1AssetsClassifiedFar": zod.int(),
+  "categoryCounts": zod.object({
+  "New Project": zod.int(),
+  "Cancelled Project": zod.int(),
+  "Timing Difference": zod.int(),
+  "Scope Increase/Decrease": zod.int(),
+  "FAR": zod.int(),
+  "Others": zod.int()
+}),
+  "warnings": zod.array(zod.string())
+}),
+  "reconciliation": zod.object({
+  "status": zod.enum(['PASS', 'WARNING', 'FAIL']),
+  "dollarControlStatus": zod.enum(['PASS', 'FAIL']),
+  "farStatus": zod.enum(['PASS', 'FAIL']),
+  "percentageStatus": zod.enum(['PASS', 'FAIL', 'WARNING', 'UNVERIFIED']),
+  "percentageDetail": zod.string(),
+  "sourceTotals": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "priorFy2026Usd": zod.number(),
+  "budgetFy2026Usd": zod.number(),
+  "currentVsPriorUsd": zod.number(),
+  "currentVsBudgetUsd": zod.number()
+}),
+  "controlTotals": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "priorFy2026Usd": zod.number(),
+  "budgetFy2026Usd": zod.number(),
+  "currentVsPriorUsd": zod.number(),
+  "currentVsBudgetUsd": zod.number()
+}),
+  "differences": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "priorFy2026Usd": zod.number(),
+  "budgetFy2026Usd": zod.number(),
+  "currentVsPriorUsd": zod.number(),
+  "currentVsBudgetUsd": zod.number()
+}),
+  "byBuilding": zod.array(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string(),
+  "sourceTotals": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "priorFy2026Usd": zod.number(),
+  "budgetFy2026Usd": zod.number(),
+  "currentVsPriorUsd": zod.number(),
+  "currentVsBudgetUsd": zod.number()
+}),
+  "controlTotals": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "priorFy2026Usd": zod.number(),
+  "budgetFy2026Usd": zod.number(),
+  "currentVsPriorUsd": zod.number(),
+  "currentVsBudgetUsd": zod.number()
+}),
+  "differences": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "priorFy2026Usd": zod.number(),
+  "budgetFy2026Usd": zod.number(),
+  "currentVsPriorUsd": zod.number(),
+  "currentVsBudgetUsd": zod.number()
+}),
+  "status": zod.enum(['PASS', 'FAIL'])
+})),
+  "qaChecks": zod.array(zod.object({
+  "check": zod.string(),
+  "reportedStatus": zod.string(),
+  "computedStatus": zod.enum(['PASS', 'FAIL', 'WARNING', 'UNVERIFIED']),
+  "detail": zod.string(),
+  "differenceUsd": zod.number().nullable()
+})),
+  "scenarioChecks": zod.array(zod.object({
+  "check": zod.string(),
+  "reportedStatus": zod.string(),
+  "computedStatus": zod.enum(['PASS', 'FAIL', 'WARNING', 'UNVERIFIED']),
+  "detail": zod.string(),
+  "differenceUsd": zod.number().nullable()
+})),
+  "farChecks": zod.array(zod.object({
+  "projectId": zod.string(),
+  "source": zod.enum(['AS2', 'AS3']),
+  "assetId": zod.string(),
+  "capexDifferenceUsd": zod.number(),
+  "remainingProjectCapexDifferenceUsd": zod.number(),
+  "novemberDifferenceUsd": zod.number(),
+  "decemberDifferenceUsd": zod.number(),
+  "reportedStatus": zod.string(),
+  "computedStatus": zod.enum(['PASS', 'FAIL', 'WARNING', 'UNVERIFIED']),
+  "detail": zod.string()
+}))
+}),
+  "recordLineage": zod.array(zod.object({
+  "projectId": zod.string(),
+  "project": zod.string(),
+  "sourceSchedules": zod.array(zod.enum(['AS1', 'AS2', 'AS3'])),
+  "sourceRecordIds": zod.array(zod.string()),
+  "linkedProjectIds": zod.array(zod.string()),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others']),
+  "categorySource": zod.enum(['Project_Changes', 'AS1_FAR_source_schedule'])
+}))
+}).and(zod.object({
+  "persisted": zod.literal(true),
+  "submissionId": zod.uuid(),
+  "filename": zod.string().max(getLatestVarianceWorkbookSubmissionResponseSubmissionOneTwoFilenameMax),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date(),
+  "reviewStatus": zod.enum(['pending_unreviewed'])
+})),zod.null()])
 })
 
 

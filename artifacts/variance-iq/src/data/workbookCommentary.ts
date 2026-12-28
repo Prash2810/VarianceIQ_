@@ -18,8 +18,8 @@ function countOutcomes(
 export function toVarianceCommentaryInput(
   result: VarianceWorkbookAnalysisResponse,
 ): VarianceCommentaryInput {
-  if (result.dataSource !== "uploaded-workbook" || result.persisted !== false) {
-    throw new Error("Commentary is available only for a temporary workbook analysis.");
+  if (result.dataSource !== "uploaded-workbook" || result.persisted !== true) {
+    throw new Error("Commentary is available only for a saved workbook analysis.");
   }
   if (result.analysis.comparison !== result.comparison) {
     throw new Error("Workbook comparison does not match its analysis result.");
@@ -53,7 +53,7 @@ export function toVarianceCommentaryInput(
 
   return {
     dataSource: result.dataSource,
-    persisted: result.persisted,
+    persisted: false,
     comparison: result.comparison,
     fiscalYear: result.fiscalYear,
     currency: result.currency,

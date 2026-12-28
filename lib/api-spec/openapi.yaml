@@ -74,7 +74,7 @@ paths:
       operationId: analyzeVarianceWorkbook
       tags: [variance]
       summary: Validate and analyze an FY2026 workbook
-      description: Parses the supported v3 depreciation workbook in memory, applies the selected comparison through the deterministic variance calculator, and reconciles source schedules to workbook controls. Uploaded data is not persisted and is not analyzed with AI.
+      description: Parses the supported v3 depreciation workbook, applies the selected comparison through the deterministic variance calculator, reconciles source schedules to workbook controls, and saves a sanitized aggregate result. Raw workbook contents and project-level identifiers are not stored. No AI is used for calculations.
       requestBody:
         required: true
         content:
@@ -106,6 +106,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/VarianceWorkbookUploadError"
+        "503":
+          description: The analysis could not be saved because persistent storage is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbookPersistenceError"
+        "500":
+          description: Unexpected internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /variance/workbook/latest:
+    get:
+      operationId: getLatestVarianceWorkbookSubmission
+      tags: [variance]
+      summary: Retrieve the latest saved workbook analysis
+      description: Returns the latest sanitized deterministic workbook analysis, or a null submission when no workbook has been saved.
+      responses:
+        "200":
+          description: Latest saved submission or an empty result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LatestVarianceWorkbookSubmissionResponse"
+        "503":
+          description: Persistent storage is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbookPersistenceError"
         "500":
           description: Unexpected internal error
           content:
@@ -656,7 +687,7 @@ components:
         - linkedProjectIds
         - analystCategory
         - categorySource
-    VarianceWorkbookAnalysisResponse:
+    VarianceWorkbookAnalysisPayload:
       type: object
       properties:
         fiscalYear:
@@ -668,9 +699,6 @@ components:
         dataSource:
           type: string
           enum: [uploaded-workbook]
-        persisted:
-          type: boolean
-          enum: [false]
         comparison:
           $ref: "#/components/schemas/VarianceComparison"
         analysis:
@@ -733,12 +761,61 @@ components:
         - fiscalYear
         - currency
         - dataSource
-        - persisted
         - comparison
         - analysis
         - validation
         - reconciliation
         - recordLineage
+    VarianceWorkbookAnalysisResponse:
+      allOf:
+        - $ref: "#/components/schemas/VarianceWorkbookAnalysisPayload"
+        - type: object
+          properties:
+            persisted:
+              type: boolean
+              const: true
+            submissionId:
+              type: string
+              format: uuid
+            filename:
+              type: string
+              maxLength: 255
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+            reviewStatus:
+              type: string
+              enum: [pending_unreviewed]
+          required:
+            - persisted
+            - submissionId
+            - filename
+            - createdAt
+            - updatedAt
+            - reviewStatus
+    LatestVarianceWorkbookSubmissionResponse:
+      type: object
+      properties:
+        submission:
+          anyOf:
+            - $ref: "#/components/schemas/VarianceWorkbookAnalysisResponse"
+            - type: "null"
+      required:
+        - submission
+    WorkbookPersistenceError:
+      type: object
+      properties:
+        code:
+          type: string
+          enum: [WORKBOOK_PERSISTENCE_UNAVAILABLE]
+        error:
+          type: string
+      required:
+        - code
+        - error
     VarianceCommentaryInput:
       type: object
       additionalProperties: false

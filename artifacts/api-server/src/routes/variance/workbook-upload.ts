@@ -1,4 +1,5 @@
 import multer from "multer";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
   Router,
@@ -9,6 +10,7 @@ import {
 import {
   AnalyzeVarianceWorkbookBody,
   AnalyzeVarianceWorkbookResponse,
+  type VarianceWorkbookAnalysisPayload,
 } from "@workspace/api-zod";
 import {
   analyzeDepreciationVarianceForComparison,
@@ -21,6 +23,11 @@ import {
   WorkbookValidationError,
   type WorkbookIssue,
 } from "../../lib/workbook-parser.ts";
+import { logger } from "../../lib/logger.ts";
+import {
+  databaseWorkbookSubmissionStore,
+  type WorkbookSubmissionStore,
+} from "../../lib/workbook-submission-store.ts";
 
 const MAX_WORKBOOK_BYTES = 10 * 1024 * 1024;
 const XLSX_MIME =
@@ -52,8 +59,108 @@ function respondWithIssue(
   res.status(status).json({ error, issues: [issue] });
 }
 
+function safeWorkbookFilename(originalName: string): string {
+  const baseName = path.posix.basename(originalName.replace(/\\/g, "/"));
+  return (
+    baseName.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 255) ||
+    "uploaded-workbook.xlsx"
+  );
+}
+
+function sanitizeForPersistence(
+  payload: VarianceWorkbookAnalysisPayload,
+): VarianceWorkbookAnalysisPayload {
+  const buildingNames = new Map(
+    payload.analysis.byBuilding.map((item, index) => [
+      `${item.region}\u0000${item.building}`,
+      `Building group ${String(index + 1).padStart(2, "0")}`,
+    ]),
+  );
+  const safeBuildingLabel = (region: string, building: string) =>
+    buildingNames.get(`${region}\u0000${building}`) ?? "Building group";
+  const farChecks = payload.reconciliation.farChecks.map((check, index) => {
+    const sequence = String(index + 1).padStart(2, "0");
+    return {
+      ...check,
+      projectId: `FAR check ${sequence}`,
+      assetId: `FAR asset ${sequence}`,
+      detail:
+        check.computedStatus === "PASS"
+          ? "FAR reconciliation passed."
+          : "FAR reconciliation requires review.",
+    };
+  });
+  const qaChecks = payload.reconciliation.qaChecks.map((check, index) => ({
+    ...check,
+    check: `QA check ${String(index + 1).padStart(2, "0")}`,
+  }));
+  const scenarioChecks = payload.reconciliation.scenarioChecks.map(
+    (check, index) => ({
+      ...check,
+      check: `Scenario check ${String(index + 1).padStart(2, "0")}`,
+    }),
+  );
+  const safeWarnings = [
+    ...(qaChecks.some(
+      (check) => check.computedStatus !== "PASS",
+    )
+      ? ["One or more workbook QA notes differ from recalculated controls."]
+      : []),
+    ...(scenarioChecks.some(
+      (check) => check.computedStatus !== "PASS",
+    )
+      ? ["One or more workbook scenario checks require review."]
+      : []),
+    ...(farChecks.some((check) => check.computedStatus !== "PASS")
+      ? ["One or more FAR reconciliations require review."]
+      : []),
+    ...(payload.reconciliation.dollarControlStatus === "FAIL"
+      ? ["Schedule-to-Control_Summary dollar totals do not reconcile."]
+      : []),
+    ...(payload.reconciliation.percentageStatus === "UNVERIFIED"
+      ? [payload.reconciliation.percentageDetail]
+      : []),
+  ];
+
+  return {
+    ...payload,
+    analysis: {
+      ...payload.analysis,
+      byBuilding: payload.analysis.byBuilding.map((item) => ({
+        ...item,
+        building: safeBuildingLabel(item.region, item.building),
+      })),
+      byProject: [],
+    },
+    validation: {
+      ...payload.validation,
+      warnings: safeWarnings,
+    },
+    reconciliation: {
+      ...payload.reconciliation,
+      byBuilding: payload.reconciliation.byBuilding.map((item) => ({
+        ...item,
+        building: safeBuildingLabel(item.region, item.building),
+      })),
+      qaChecks,
+      scenarioChecks,
+      farChecks,
+    },
+    recordLineage: [],
+  };
+}
+
+function persistenceUnavailable(res: Response): void {
+  res.status(503).json({
+    code: "WORKBOOK_PERSISTENCE_UNAVAILABLE",
+    error:
+      "The workbook could not be saved or loaded. Please retry; existing saved results are unchanged.",
+  });
+}
+
 export function createWorkbookUploadRouter(
   analyze: WorkbookAnalyzer = analyzeDepreciationVarianceForComparison,
+  store: WorkbookSubmissionStore = databaseWorkbookSubmissionStore,
 ): IRouter {
   const router: IRouter = Router();
   const receiveFile = multer({
@@ -123,6 +230,35 @@ export function createWorkbookUploadRouter(
     });
   };
 
+  router.get("/variance/workbook/latest", async (_req, res) => {
+    try {
+      const latest = await store.latest();
+      if (!latest) {
+        res.json({ submission: null });
+        return;
+      }
+      if (latest.comparison !== latest.analysisResult.comparison) {
+        throw new Error("Saved workbook comparison does not match its result.");
+      }
+      const submission = AnalyzeVarianceWorkbookResponse.parse({
+        ...latest.analysisResult,
+        persisted: true,
+        submissionId: latest.submissionId,
+        filename: latest.filename,
+        createdAt: latest.createdAt.toISOString(),
+        updatedAt: latest.updatedAt.toISOString(),
+        reviewStatus: latest.reviewStatus,
+      });
+      res.json({ submission });
+    } catch {
+      logger.error(
+        { event: "workbook_submission_load_failed" },
+        "Saved workbook result could not be loaded.",
+      );
+      persistenceUnavailable(res);
+    }
+  });
+
   router.post("/variance/workbook/analyze", parseMultipart, async (req, res, next) => {
     if (!req.file) {
       respondWithIssue(
@@ -179,6 +315,7 @@ export function createWorkbookUploadRouter(
       return;
     }
 
+    let payload: VarianceWorkbookAnalysisPayload;
     try {
       const comparison =
         comparisonBody.data.comparison as VarianceComparison;
@@ -189,18 +326,16 @@ export function createWorkbookUploadRouter(
       const projects =
         parsedWorkbook.projects as DepreciationProjectComparisonInput[];
       const result = analyze(projects, comparison);
-      const response = AnalyzeVarianceWorkbookResponse.parse({
+      payload = {
         fiscalYear: 2026,
         currency: "USD",
         dataSource: "uploaded-workbook",
-        persisted: false,
         comparison,
         analysis: result,
         validation: parsedWorkbook.validation,
         reconciliation: parsedWorkbook.reconciliation,
         recordLineage: parsedWorkbook.recordLineage,
-      });
-      res.json(response);
+      };
     } catch (error) {
       if (error instanceof WorkbookValidationError) {
         res.status(400).json({
@@ -222,7 +357,47 @@ export function createWorkbookUploadRouter(
         return;
       }
       next(error);
+      return;
     }
+
+    const now = new Date();
+    const submissionId = randomUUID();
+    const filename = safeWorkbookFilename(req.file.originalname);
+    let response;
+    try {
+      response = AnalyzeVarianceWorkbookResponse.parse({
+        ...payload,
+        persisted: true,
+        submissionId,
+        filename,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+        reviewStatus: "pending_unreviewed",
+      });
+    } catch (error) {
+      next(error);
+      return;
+    }
+
+    try {
+      await store.save({
+        submissionId,
+        createdAt: now,
+        updatedAt: now,
+        comparison: payload.comparison,
+        filename,
+        analysisResult: sanitizeForPersistence(payload),
+      });
+    } catch {
+      logger.error(
+        { event: "workbook_submission_save_failed" },
+        "Workbook analysis could not be saved.",
+      );
+      persistenceUnavailable(res);
+      return;
+    }
+
+    res.json(response);
   });
 
   return router;

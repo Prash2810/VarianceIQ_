@@ -1,6 +1,6 @@
-# [Project name]
+# VarianceIQ
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+VarianceIQ analyzes FY2026 depreciation variances from validated workbooks and stores sanitized aggregate results for the Analyst and Admin workspaces.
 
 ## Run & Operate
 
@@ -22,15 +22,22 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `lib/api-spec/openapi.yaml` — source of truth for API routes and response contracts
+- `lib/db/src/schema/` — PostgreSQL schema definitions
+- `artifacts/api-server/src/routes/variance/workbook-upload.ts` — workbook validation, deterministic analysis, and persistence routes
+- `artifacts/api-server/src/lib/workbook-submission-store.ts` — persistent latest-submission store
+- `artifacts/variance-iq/src/App.tsx` — role workspaces, upload flow, and saved-result hydration
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Workbook calculations remain deterministic; only validated aggregate results are persisted.
+- The latest saved submission is shared across the Analyst and Admin demo workspaces; there is no user-level authentication or submission isolation.
+- Raw workbooks, project/asset identifiers, project rows, and source lineage are not stored. Persisted building summaries use anonymous labels.
+- Saved records remain pending/unreviewed because no approval workflow is implemented.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+The app provides role-based FY2026 USD depreciation analysis, supported workbook intake, reconciliation results, and optional analyst-reviewed AI commentary.
 
 ## User preferences
 
@@ -38,7 +45,8 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- After changing DB schema, run `pnpm --filter @workspace/db run push` against the development database. Do not add startup DDL.
+- The development PostgreSQL schema is separate from production; publishing applies production schema changes.
 
 ## Pointers
 

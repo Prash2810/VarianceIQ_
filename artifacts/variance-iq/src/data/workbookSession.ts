@@ -2,29 +2,53 @@ import type { VarianceWorkbookAnalysisResponse } from "@workspace/api-client-rea
 import type { VarianceComparison } from "./sampleData.ts";
 
 export type WorkbookSessionAction =
+  | {
+      type: "latest-loaded";
+      result: VarianceWorkbookAnalysisResponse | null;
+    }
+  | { type: "latest-load-failed" }
   | { type: "analysis-succeeded"; result: VarianceWorkbookAnalysisResponse }
-  | { type: "return-to-sample-data" };
+  | { type: "persistence-failed" };
+
+export interface WorkbookSessionState {
+  result: VarianceWorkbookAnalysisResponse | null;
+  status: "loading" | "ready" | "unavailable";
+}
+
+export const initialWorkbookSessionState: WorkbookSessionState = {
+  result: null,
+  status: "loading",
+};
 
 export function workbookSessionReducer(
-  state: VarianceWorkbookAnalysisResponse | null,
+  state: WorkbookSessionState,
   action: WorkbookSessionAction,
-): VarianceWorkbookAnalysisResponse | null {
-  return action.type === "analysis-succeeded" ? action.result : null;
+): WorkbookSessionState {
+  if (action.type === "latest-loaded") {
+    return { result: action.result, status: "ready" };
+  }
+  if (action.type === "latest-load-failed") {
+    return { result: null, status: "unavailable" };
+  }
+  if (action.type === "analysis-succeeded") {
+    return { result: action.result, status: "ready" };
+  }
+  return state.result ? state : { result: null, status: "unavailable" };
 }
 
 export function getOverviewDataSource(
-  role: "analyst" | "admin",
-  uploadedResult: VarianceWorkbookAnalysisResponse | null,
-): "uploaded" | "sample" {
-  return role === "analyst" && uploadedResult ? "uploaded" : "sample";
+  state: WorkbookSessionState,
+): "uploaded" | "sample" | "loading" | "unavailable" {
+  if (state.status === "loading") return "loading";
+  if (state.status === "unavailable") return "unavailable";
+  return state.result ? "uploaded" : "sample";
 }
 
 export function getOverviewComparison(
-  role: "analyst" | "admin",
-  uploadedResult: VarianceWorkbookAnalysisResponse | null,
+  state: WorkbookSessionState,
   selectedComparison: VarianceComparison,
 ): VarianceComparison {
-  return getOverviewDataSource(role, uploadedResult) === "uploaded"
-    ? uploadedResult!.comparison
+  return getOverviewDataSource(state) === "uploaded"
+    ? state.result!.comparison
     : selectedComparison;
 }
