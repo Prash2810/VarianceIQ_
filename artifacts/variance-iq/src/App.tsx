@@ -1,8 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  useAnalyzeVarianceWorkbook,
+  type VarianceWorkbookAnalysisResponse,
+  type VarianceWorkbookUploadError,
+} from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import NotFound from '@/pages/not-found';
 import {
   Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell,
@@ -12,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 import { RegionChart, TrendChart, VarianceBridge } from '@/components/VarianceCharts';
 import {
   auditRows,
@@ -51,7 +60,16 @@ const fmtUSD = (amount: number) => new Intl.NumberFormat('en-US', { style: 'curr
 const fmtVarianceUSD = (amount: number) => amount > 0 ? `+${fmtUSD(amount)}` : amount < 0 ? `−${fmtUSD(Math.abs(amount))}` : fmtUSD(0);
 const fmtMillions = (amount: number) => `${amount < 0 ? '−' : ''}$${(Math.abs(amount) / 1_000_000).toFixed(2)}M`;
 const fmtVarianceMillions = (amount: number) => `${amount > 0 ? '+' : amount < 0 ? '−' : ''}$${(Math.abs(amount) / 1_000_000).toFixed(2)}M`;
+const fmtExactUSD = (amount: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
 const filteredByRegion = <T extends { region: Region }>(rows: T[], region: Region | 'All regions') => region === 'All regions' ? rows : rows.filter((row) => row.region === region);
+
+const uploadFormSchema = z.object({
+  workbook: z.instanceof(File, { message: 'Choose an .xlsx workbook to continue.' })
+    .refine((file) => file.name.toLowerCase().endsWith('.xlsx'), 'Select an .xlsx workbook.')
+    .refine((file) => file.size <= 10 * 1024 * 1024, 'The workbook must be 10 MB or smaller.'),
+  comparison: z.enum(COMPARISON_OPTIONS),
+});
+type UploadFormValues = z.infer<typeof uploadFormSchema>;
 
 function RoleSelection() {
   const [, setLocation] = useLocation();
@@ -134,13 +152,13 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation" data-testid="button-toggle-menu">{mobileNav ? <X size={20} /> : <Menu size={20} />}</button>
           <div className="breadcrumb"><span>FY2026</span><ChevronRight size={14} /><strong>{title}</strong></div>
-          <div className="topbar-actions"><span className="demo-label"><span className="demo-dot" />Sample workspace</span><button className="icon-button" aria-label="Help" onClick={() => setNoticePanel(noticePanel === 'help' ? null : 'help')} data-testid="button-help"><CircleHelp size={18} /></button><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNoticePanel(noticePanel === 'notifications' ? null : 'notifications')} data-testid="button-notifications"><Bell size={18} /><i /></button><div className="topbar-avatar">{role === 'analyst' ? 'MC' : 'JR'}</div></div>
+          <div className="topbar-actions"><span className="demo-label"><span className="demo-dot" />{page === 'upload' ? 'Temporary upload analysis' : 'Sample workspace'}</span><button className="icon-button" aria-label="Help" onClick={() => setNoticePanel(noticePanel === 'help' ? null : 'help')} data-testid="button-help"><CircleHelp size={18} /></button><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNoticePanel(noticePanel === 'notifications' ? null : 'notifications')} data-testid="button-notifications"><Bell size={18} /><i /></button><div className="topbar-avatar">{role === 'analyst' ? 'MC' : 'JR'}</div></div>
         </header>
-        {noticePanel && <div className="notice-popover" data-testid={`panel-${noticePanel}`}><button className="notice-close" onClick={() => setNoticePanel(null)} aria-label="Close panel" data-testid="button-close-notice"><X size={14} /></button><div className="eyebrow">{noticePanel === 'help' ? 'WORKSPACE GUIDE' : 'ACTIVITY'}</div><strong>{noticePanel === 'help' ? 'VarianceIQ demo workspace' : 'You’re up to date'}</strong><span>{noticePanel === 'help' ? 'Use the region and comparison filters to explore illustrative FY2026 USD figures. Upload, AI analysis and approvals are not connected.' : 'There are no live notifications in this sample-only workspace.'}</span></div>}
+        {noticePanel && <div className="notice-popover" data-testid={`panel-${noticePanel}`}><button className="notice-close" onClick={() => setNoticePanel(null)} aria-label="Close panel" data-testid="button-close-notice"><X size={14} /></button><div className="eyebrow">{noticePanel === 'help' ? 'WORKSPACE GUIDE' : 'ACTIVITY'}</div><strong>{noticePanel === 'help' ? 'VarianceIQ demo workspace' : 'You’re up to date'}</strong><span>{noticePanel === 'help' ? 'Use the region and comparison filters to explore illustrative FY2026 USD figures. The supported workbook upload runs deterministic checks in memory; AI analysis, storage and approvals are not connected.' : 'There are no live notifications in this sample-only workspace.'}</span></div>}
         <div className="content-area">
           <div className="page-heading">
             <div><div className="heading-kicker">{role === 'analyst' ? 'ANALYST WORKSPACE' : 'CONSOLIDATION DESK'} <span>·</span> FY2026</div><h1>{title}</h1><p>{pageDescription(page, role)}</p></div>
-            <div className="page-heading-meta"><span className="updated-label"><Clock3 size={13} /> Updated {FY2026_DEMO_REPORTING_DATE}</span><span className="illustrative-tag">ILLUSTRATIVE SAMPLE DATA</span></div>
+            <div className="page-heading-meta"><span className="updated-label"><Clock3 size={13} /> Updated {FY2026_DEMO_REPORTING_DATE}</span><span className="illustrative-tag">{page === 'upload' ? 'UPLOAD WORKBENCH · NOT PERSISTED' : 'ILLUSTRATIVE SAMPLE DATA'}</span></div>
           </div>
           <div className="global-filters">
             <div className="filter-group"><label htmlFor="region-filter"><Filter size={14} /> REGION</label><select id="region-filter" value={region} onChange={(event) => setRegion(event.target.value as Region | 'All regions')} data-testid="select-region-filter"><option>All regions</option><option>Americas</option><option>EMEA</option><option>APAC</option></select></div>
@@ -148,8 +166,8 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
             <div className="filter-group comparison-filter"><label htmlFor="comparison-filter">COMPARE</label><select id="comparison-filter" value={comparison} onChange={(event) => setComparison(event.target.value as VarianceComparison)} data-testid="select-comparison"><option>{COMPARISON_OPTIONS[0]}</option><option>{COMPARISON_OPTIONS[1]}</option></select></div>
             <div className="filter-context"><span className="filter-context-dot" /> Currency <strong>USD</strong><span className="filter-context-divider" /> Period <strong>FY2026</strong></div>
           </div>
-          <PageContent page={page} role={role} region={region} comparison={comparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} />
-          <footer className="workspace-footer"><span>VarianceIQ <i>·</i> FY2026 depreciation analysis</span><span>Illustrative sample data only <i>·</i> USD</span></footer>
+          <PageContent page={page} role={role} region={region} comparison={comparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} setComparison={setComparison} />
+          <footer className="workspace-footer"><span>VarianceIQ <i>·</i> FY2026 depreciation analysis</span><span>{page === 'upload' ? 'Uploaded workbook results are temporary' : 'Illustrative sample data only'} <i>·</i> USD</span></footer>
         </div>
       </main>
     </div>
@@ -159,7 +177,7 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
 function pageDescription(page: PageKey, role: Role) {
   const descriptions: Record<PageKey, string> = {
     overview: role === 'analyst' ? 'A clear view of your forecast, movement and review queue.' : 'Regional coverage, submission health and the exceptions that need attention.',
-    upload: 'Prepare a regional submission for the FY2026 depreciation review.',
+    upload: 'Validate and analyze the supported FY2026 depreciation workbook without saving it.',
     analysis: 'Trace forecast movement against your selected comparison baseline.',
     approvals: 'Review status and outstanding actions for submitted workbooks.',
     submissions: 'Track incoming regional workbooks and their current status.',
@@ -170,12 +188,13 @@ function pageDescription(page: PageKey, role: Role) {
   return descriptions[page];
 }
 
-function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, setRegion }: {
+function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, setRegion, setComparison }: {
   page: PageKey; role: Role; region: Region | 'All regions'; comparison: VarianceComparison;
   activeKpi: string | null; setActiveKpi: (key: string | null) => void;
   setRegion: (region: Region | 'All regions') => void;
+  setComparison: (comparison: VarianceComparison) => void;
 }) {
-  if (page === 'upload') return <UploadPage />;
+  if (page === 'upload') return <UploadPage comparison={comparison} setComparison={setComparison} />;
   if (page === 'approvals') return <ApprovalsPage region={region} />;
   if (page === 'submissions') return <SubmissionsPage region={region} />;
   if (page === 'regional') return <RegionalPage region={region} comparison={comparison} onSelect={setRegion} />;
@@ -267,26 +286,224 @@ function AnalysisPage({ region, comparison, onSelect }: { region: Region | 'All 
         ? <div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>DRIVER</th><th>REGION</th><th>VARIANCE · USD</th><th>CONFIDENCE</th></tr></thead><tbody>{movementRows.map((row, i) => <tr key={row.driver} data-testid={`row-driver-${i}`}><td><strong className="entity-name">{row.driver}</strong></td><td><span className="region-pill">{row.region}</span></td><td className={`mono ${row.impact < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(row.impact)}</td><td><span className={`confidence confidence-${row.confidence.toLowerCase()}`}>{row.confidence}</span></td></tr>)}</tbody></table></div>
         : <div className="table-scroll scrollbar-thin"><table className="data-table"><thead><tr><th>REGION</th><th>COMPARISON</th><th>VARIANCE · USD</th><th>SOURCE</th></tr></thead><tbody>{budgetRows.map((row, i) => <tr key={row.region} data-testid={`row-budget-region-${i}`}><td><strong className="entity-name">{row.region}</strong></td><td>Current forecast vs approved budget</td><td className={`mono ${row.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(row.varianceUsd)}</td><td>Illustrative regional total</td></tr>)}</tbody></table></div>}
     </section>
-    <div className="boundary-callout"><AlertCircle size={17} /><div><strong>Analysis service not connected</strong><span>These driver narratives are sample records. AI-powered workbook analysis is not implemented in this demo.</span></div></div>
+    <div className="boundary-callout"><AlertCircle size={17} /><div><strong>This view uses illustrative sample data</strong><span>Upload the supported workbook for deterministic FY2026 calculations. AI narratives, workbook persistence and approval workflows are not connected.</span></div></div>
   </div>;
 }
 
-function UploadPage() {
+function UploadPage({ comparison, setComparison }: {
+  comparison: VarianceComparison;
+  setComparison: (comparison: VarianceComparison) => void;
+}) {
+  const form = useForm<UploadFormValues>({
+    resolver: zodResolver(uploadFormSchema),
+    defaultValues: { comparison },
+  });
+  const selectedFile = form.watch('workbook');
+  const [result, setResult] = useState<VarianceWorkbookAnalysisResponse | null>(null);
+  const [serverIssues, setServerIssues] = useState<NonNullable<VarianceWorkbookUploadError['issues']>>([]);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStage, setUploadStage] = useState<'uploading' | 'processing' | 'complete' | null>(null);
+  const uploadMutation = useAnalyzeVarianceWorkbook({
+    request: {
+      onUploadProgress: ({ loaded, total }) => {
+        if (total > 0) {
+          setUploadProgress(Math.min(100, Math.round((loaded / total) * 100)));
+          setUploadStage(loaded >= total ? 'processing' : 'uploading');
+        }
+      },
+    },
+  });
+
+  useEffect(() => {
+    form.setValue('comparison', comparison);
+  }, [comparison, form.setValue]);
+
+  const onSubmit = (values: UploadFormValues) => {
+    setResult(null);
+    setServerIssues([]);
+    setRequestError(null);
+    setUploadProgress(0);
+    setUploadStage('uploading');
+    uploadMutation.mutate(
+      { data: { file: values.workbook, comparison: values.comparison } },
+      {
+        onSuccess: (response) => {
+          setResult(response);
+          setUploadProgress(100);
+          setUploadStage('complete');
+        },
+        onError: (error) => {
+          const uploadError = error as Error & {
+            data?: VarianceWorkbookUploadError | null;
+          };
+          setServerIssues(uploadError.data?.issues ?? []);
+          setRequestError(
+            uploadError.data?.error ?? 'The workbook could not be analyzed. Check the file and try again.',
+          );
+          setUploadStage(null);
+        },
+      },
+    );
+  };
+
   return <div className="page-stack fade-in">
     <div className="upload-layout">
       <section className="panel upload-panel">
-        <div className="panel-heading"><div><div className="eyebrow">FY2026 WORKBOOK INTAKE</div><h2>Submit a regional workbook</h2></div><span className="step-counter">01 <span>/ 03</span></span></div>
-        <div className="upload-dropzone" data-testid="upload-dropzone"><div className="upload-icon"><FileSpreadsheet size={23} /></div><strong>Workbook upload is not enabled</strong><span>File intake is not connected in this demo. No files will be uploaded or stored.</span><button className="button-primary" disabled data-testid="button-upload-workbook"><Upload size={15} /> Upload workbook <span className="disabled-label">Unavailable</span></button><small>Excel workbook · .xlsx or .xls</small></div>
-        <div className="intake-fields">
-          <div className="field-label">REPORTING PERIOD <span>Required</span></div><div className="field-display"><Clock3 size={15} /> FY2026 <ChevronDown size={15} /></div>
-          <div className="field-label">REGION <span>Sample selection</span></div><div className="field-display"><span className="field-region-dot" /> Select a region <ChevronDown size={15} /></div>
+        <div className="panel-heading"><div><div className="eyebrow">FY2026 WORKBOOK INTAKE</div><h2>Analyze a supported workbook</h2></div><span className="step-counter">XLSX <span>/ 10 MB MAX</span></span></div>
+        <Form {...form}>
+          <form className="workbook-upload-form" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+            <FormField control={form.control} name="workbook" render={({ field }) => (
+              <FormItem className="workbook-file-field">
+                <FormLabel>VarianceIQ FY2026 v3 workbook</FormLabel>
+                <FormControl>
+                  <input
+                    ref={field.ref}
+                    name={field.name}
+                    type="file"
+                    accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    onBlur={field.onBlur}
+                    onChange={(event) => {
+                      field.onChange(event.target.files?.[0]);
+                      setResult(null);
+                      setServerIssues([]);
+                      setRequestError(null);
+                    }}
+                    data-testid="input-workbook-file"
+                  />
+                </FormControl>
+                <span className="upload-file-help">{selectedFile ? `${selectedFile.name} · ${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB` : 'Choose the supplied v3 workbook format. Excel files are validated on the server.'}</span>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <FormField control={form.control} name="comparison" render={({ field }) => (
+              <FormItem className="workbook-comparison-field">
+                <FormLabel>Comparison</FormLabel>
+                <FormControl>
+                  <select
+                    {...field}
+                    value={comparison}
+                    onChange={(event) => {
+                      const nextComparison = event.target.value as VarianceComparison;
+                      field.onChange(nextComparison);
+                      setComparison(nextComparison);
+                      setResult(null);
+                    }}
+                    data-testid="select-upload-comparison"
+                  >
+                    {COMPARISON_OPTIONS.map((option) => <option key={option}>{option}</option>)}
+                  </select>
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <div className="upload-submit-row">
+              <button
+                className="button-primary"
+                type="submit"
+                disabled={uploadMutation.isPending}
+                data-testid="button-upload-workbook"
+              >
+                {uploadMutation.isPending ? <><span className="upload-spinner" /> Validating workbook…</> : <><Upload size={15} /> Upload and analyze</>}
+              </button>
+              <span>Selected comparison: <strong>{comparison}</strong></span>
+            </div>
+          </form>
+        </Form>
+        {uploadMutation.isPending && (
+          <div className="upload-progress" role="status" aria-live="polite" data-testid="upload-progress">
+            <div className="upload-progress-heading"><strong>{uploadStage === 'processing' ? 'Upload complete · validating and calculating on the server' : 'Uploading workbook'}</strong><span>{uploadProgress}%</span></div>
+            <div className="upload-progress-track"><span style={{ width: `${uploadProgress}%` }} /></div>
+          </div>
+        )}
+        {requestError && <div className="upload-error" role="alert" data-testid="upload-error"><AlertCircle size={16} /><div><strong>{requestError}</strong><ul>{serverIssues.slice(0, 8).map((issue, index) => <li key={`${issue.sheet}-${issue.row}-${issue.column}-${issue.code}-${index}`}><span>{issue.sheet}{issue.row ? ` · row ${issue.row}` : ''}{issue.column ? ` · ${issue.column}` : ''}</span>{issue.message}</li>)}</ul>{serverIssues.length > 8 && <small>Showing 8 of {serverIssues.length} issues.</small>}</div></div>}
+        <div className="intake-fields workbook-intake-meta">
+          <div className="field-label">REPORTING PERIOD <span>From workbook</span></div><div className="field-display"><Clock3 size={15} /> FY2026 · USD</div>
+          <div className="field-label">ANALYSIS SCOPE <span>Full workbook</span></div><div className="field-display"><span className="field-region-dot" /> Americas · EMEA · APAC</div>
         </div>
       </section>
-      <aside className="panel upload-guidance"><div className="guidance-mark"><BookOpenCheck size={18} /></div><div className="eyebrow">SUBMISSION NOTES</div><h2>Before you begin</h2><ul><li><span>01</span><p>Use the approved FY2026 depreciation workbook template.</p></li><li><span>02</span><p>Confirm entity, useful life and in-service date fields are complete.</p></li><li><span>03</span><p>Regional review and approval workflows are not persisted in this demo.</p></li></ul><div className="guidance-foot"><LockKeyhole size={14} /> No files are sent to a server.</div></aside>
+      <aside className="panel upload-guidance"><div className="guidance-mark"><BookOpenCheck size={18} /></div><div className="eyebrow">SUPPORTED TEMPLATE</div><h2>Before you begin</h2><ul><li><span>01</span><p>Use the VarianceIQ FY2026 synthetic v3 workbook with its required sheets and headers.</p></li><li><span>02</span><p>Jan–Oct values are actuals; Nov–Dec values are forecast. Blank months and unavailable formula results are rejected.</p></li><li><span>03</span><p>Analyst categories come from Project_Changes. The selected comparison is the only baseline used.</p></li></ul><div className="guidance-foot"><LockKeyhole size={14} /> Uploaded data is analyzed in memory and not saved.</div></aside>
     </div>
-    <div className="boundary-callout"><AlertCircle size={17} /><div><strong>Upload is a visual placeholder</strong><span>Workbook upload, storage and automated analysis are not implemented. This screen does not accept, transmit or save files.</span></div></div>
-    <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">RECENT ACTIVITY</div><h2>Latest sample submissions</h2></div><span className="sample-chip">Illustrative records</span></div><SubmissionTable rows={submissions.slice(0, 3)} compact /></section>
+    {result ? <UploadedWorkbookResult result={result} /> : <div className="sample-notice"><ShieldCheck size={16} /><span>Uploaded workbooks are not persisted. The sample submissions below remain illustrative only and are not results from the selected workbook.</span></div>}
+    <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">ILLUSTRATIVE SAMPLE ACTIVITY</div><h2>Latest sample submissions</h2></div><span className="sample-chip">Not uploaded results</span></div><SubmissionTable rows={submissions.slice(0, 3)} compact /></section>
   </div>;
+}
+
+function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisResponse }) {
+  const total = result.analysis.total;
+  const reconciliation = result.reconciliation;
+  const qaFailures = reconciliation.qaChecks.filter(
+    (check) => check.computedStatus !== 'PASS' || check.reportedStatus.toUpperCase() !== 'PASS',
+  );
+  const scenarioFailures = reconciliation.scenarioChecks.filter(
+    (check) => check.computedStatus !== 'PASS' || check.reportedStatus.toUpperCase() !== 'PASS',
+  );
+  const farFailures = reconciliation.farChecks.filter((check) => check.computedStatus !== 'PASS' || check.reportedStatus.toUpperCase() !== 'PASS');
+  const absoluteMateriality = total.materiality.absoluteFlag ? 'flagged' : 'not flagged';
+  const relativeMateriality = total.materiality.relativeFlag === null
+    ? 'not defined for zero comparison'
+    : total.materiality.relativeFlag ? 'flagged' : 'not flagged';
+  const formatComparison = (amount: number) => fmtExactUSD(amount);
+
+  return <section className="uploaded-result page-stack" aria-label="Uploaded workbook analysis results" data-testid="uploaded-workbook-result">
+    <div className="uploaded-result-heading">
+      <div><div className="eyebrow">UPLOADED WORKBOOK · TEMPORARY RESULT</div><h2>Deterministic FY2026 analysis</h2><p>{result.comparison} · {result.currency} · {result.fiscalYear}</p></div>
+      <span className="sample-chip">Not persisted</span>
+    </div>
+    <div className="upload-result-kpis">
+      <div className="upload-result-kpi"><span>Current FY2026</span><strong className="mono">{fmtExactUSD(total.currentFy2026Usd)}</strong><small>Jan–Oct actuals + Nov–Dec forecast</small></div>
+      <div className="upload-result-kpi"><span>Selected comparison</span><strong className="mono">{fmtExactUSD(total.comparisonFy2026Usd)}</strong><small>{result.comparison}</small></div>
+      <div className="upload-result-kpi"><span>Variance</span><strong className={`mono ${total.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(total.varianceUsd)}</strong><small>{total.classification} · expense convention</small></div>
+      <div className="upload-result-kpi"><span>Materiality</span><strong className={total.materiality.flagged ? 'materiality-hit' : ''}>{total.materiality.flagged ? 'Flagged' : 'Not flagged'}</strong><small>Absolute ${total.materiality.absoluteThresholdUsd.toLocaleString()}: {absoluteMateriality} · Relative {total.materiality.relativeThresholdPercent}%: {relativeMateriality}</small></div>
+    </div>
+    <div className={`upload-reconciliation-banner ${reconciliation.status === 'PASS' ? 'reconciliation-pass' : 'reconciliation-fail'}`} role="status" data-testid="upload-reconciliation-status">
+      <div><strong>Workbook reconciliation: {reconciliation.status}</strong><span>{reconciliation.status === 'PASS' ? 'Source schedules and workbook controls reconcile.' : 'The calculated source totals are available, but one or more workbook QA/control checks did not pass.'}</span></div>
+      <span className="status-badge"><i />{reconciliation.byBuilding.filter((building) => building.status === 'PASS').length}/{reconciliation.byBuilding.length} buildings match Control_Summary</span>
+    </div>
+    <div className="upload-validation-summary">
+      <div><strong>{result.validation.validatedSheetCount} sheets validated</strong><span>{result.validation.sourceRowsCurrent} current · {result.validation.sourceRowsPrior} prior · {result.validation.sourceRowsBudget} budget source rows</span></div>
+      <div><strong>{result.validation.analysisRecords} analysis records</strong><span>{result.validation.farAssetsMerged} linked FAR assets merged · {result.validation.unlinkedAs1AssetsClassifiedFar} unlinked AS1 assets classed as FAR from the workbook's source definition</span></div>
+      <div className="category-counts"><strong>Analyst category counts</strong><span>{Object.entries(result.validation.categoryCounts).map(([category, count]) => `${category}: ${count}`).join(' · ')}</span></div>
+    </div>
+    {result.validation.warnings.length > 0 && <div className="upload-warning-list" data-testid="upload-validation-warnings"><strong>Workbook validation notes</strong><ul>{result.validation.warnings.map((warning, index) => <li key={`${warning}-${index}`}>{warning}</li>)}</ul></div>}
+    <div className="uploaded-result-grid">
+      <section className="panel table-panel">
+        <div className="panel-heading"><div><div className="eyebrow">CONSOLIDATED CONTROL TOTALS</div><h2>Source schedules vs Control_Summary</h2></div><span className="unit-label">USD · FY2026</span></div>
+        <div className="table-scroll scrollbar-thin"><table className="data-table upload-result-table"><thead><tr><th>CONTROL</th><th>SOURCE SCHEDULES</th><th>CONTROL SUMMARY</th><th>DIFFERENCE</th></tr></thead><tbody>
+          {([
+            ['Current', reconciliation.sourceTotals.currentFy2026Usd, reconciliation.controlTotals.currentFy2026Usd, reconciliation.differences.currentFy2026Usd],
+            ['Prior month', reconciliation.sourceTotals.priorFy2026Usd, reconciliation.controlTotals.priorFy2026Usd, reconciliation.differences.priorFy2026Usd],
+            ['Approved budget', reconciliation.sourceTotals.budgetFy2026Usd, reconciliation.controlTotals.budgetFy2026Usd, reconciliation.differences.budgetFy2026Usd],
+            ['Current vs prior', reconciliation.sourceTotals.currentVsPriorUsd, reconciliation.controlTotals.currentVsPriorUsd, reconciliation.differences.currentVsPriorUsd],
+            ['Current vs budget', reconciliation.sourceTotals.currentVsBudgetUsd, reconciliation.controlTotals.currentVsBudgetUsd, reconciliation.differences.currentVsBudgetUsd],
+          ] as const).map(([label, source, control, difference]) => <tr key={label}><td><strong className="entity-name">{label}</strong></td><td className="mono">{formatComparison(source)}</td><td className="mono">{formatComparison(control)}</td><td className={`mono ${Math.abs(difference) <= 0.01 ? 'positive' : 'negative'}`}>{formatComparison(difference)}</td></tr>)}
+        </tbody></table></div>
+      </section>
+      <section className="panel table-panel">
+        <div className="panel-heading"><div><div className="eyebrow">BY ANALYST CATEGORY</div><h2>Selected comparison</h2></div><span className="unit-label">USD · FY2026</span></div>
+        <div className="table-scroll scrollbar-thin"><table className="data-table upload-result-table"><thead><tr><th>CATEGORY</th><th>VARIANCE</th><th>CLASSIFICATION</th><th>MATERIALITY</th></tr></thead><tbody>
+          {result.analysis.byAnalystCategory.map((row) => <tr key={row.analystCategory}><td><strong className="entity-name">{row.analystCategory}</strong></td><td className={`mono ${row.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(row.varianceUsd)}</td><td>{row.classification}</td><td>{row.materiality.flagged ? 'Flagged' : 'Not flagged'}</td></tr>)}
+        </tbody></table></div>
+      </section>
+    </div>
+    <section className="panel table-panel">
+      <div className="panel-heading"><div><div className="eyebrow">BUILDING RECONCILIATION</div><h2>Current, comparison and variance by building</h2></div><span className="unit-label">{result.comparison}</span></div>
+      <div className="table-scroll scrollbar-thin"><table className="data-table upload-result-table"><thead><tr><th>REGION</th><th>BUILDING</th><th>CURRENT FY2026</th><th>COMPARISON FY2026</th><th>VARIANCE</th><th>CONTROL</th></tr></thead><tbody>
+        {result.analysis.byBuilding.map((row) => {
+          const control = reconciliation.byBuilding.find((item) => item.region === row.region && item.building === row.building);
+          return <tr key={`${row.region}-${row.building}`}><td><span className="region-pill">{row.region}</span></td><td><strong className="entity-name">{row.building}</strong></td><td className="mono">{fmtExactUSD(row.currentFy2026Usd)}</td><td className="mono">{fmtExactUSD(row.comparisonFy2026Usd)}</td><td className={`mono ${row.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(row.varianceUsd)}</td><td><span className={`status-badge ${control?.status === 'PASS' ? 'status-ready' : 'status-exception'}`}><i />{control?.status ?? 'Unverified'}</span></td></tr>;
+        })}
+      </tbody></table></div>
+    </section>
+    <details className="panel upload-control-details">
+      <summary>Workbook QA, scenario checks and FAR reconciliation</summary>
+      <div className="upload-check-columns">
+        <div><h3>QA checks {qaFailures.length ? `· ${qaFailures.length} need attention` : '· all pass'}</h3>{reconciliation.qaChecks.map((check) => <div className="upload-check-row" key={check.check}><span className={check.computedStatus === 'PASS' ? 'positive' : 'negative'}>{check.computedStatus}</span><div><strong>{check.check}</strong><small>{check.detail}</small></div></div>)}</div>
+        <div><h3>Scenario and FAR checks {scenarioFailures.length + farFailures.length ? `· ${scenarioFailures.length + farFailures.length} need attention` : '· all pass'}</h3>{reconciliation.scenarioChecks.map((check) => <div className="upload-check-row" key={check.check}><span className={check.computedStatus === 'PASS' ? 'positive' : 'negative'}>{check.computedStatus}</span><div><strong>{check.check}</strong><small>{check.detail}</small></div></div>)}{reconciliation.farChecks.map((check) => <div className="upload-check-row" key={check.projectId}><span className={check.computedStatus === 'PASS' ? 'positive' : 'negative'}>{check.computedStatus}</span><div><strong>{check.projectId} · {check.assetId}</strong><small>{check.detail} · Capex delta {fmtExactUSD(check.capexDifferenceUsd)}; Nov {fmtExactUSD(check.novemberDifferenceUsd)}; Dec {fmtExactUSD(check.decemberDifferenceUsd)}</small></div></div>)}</div>
+      </div>
+    </details>
+    <div className="boundary-callout"><ShieldCheck size={17} /><div><strong>Calculated from the uploaded workbook · not persisted</strong><span>Financial calculations use the deterministic server calculator. Analyst categories are retained as supplied; no AI, workbook storage, database submission or approval action is involved.</span></div></div>
+  </section>;
 }
 
 function ApprovalsPage({ region }: { region: Region | 'All regions' }) {

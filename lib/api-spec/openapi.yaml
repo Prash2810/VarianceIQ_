@@ -69,6 +69,49 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /variance/workbook/analyze:
+    post:
+      operationId: analyzeVarianceWorkbook
+      tags: [variance]
+      summary: Validate and analyze an FY2026 workbook
+      description: Parses the supported v3 depreciation workbook in memory, applies the selected comparison through the deterministic variance calculator, and reconciles source schedules to workbook controls. Uploaded data is not persisted and is not analyzed with AI.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/VarianceWorkbookUploadInput"
+      responses:
+        "200":
+          description: Workbook analysis and reconciliation results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceWorkbookAnalysisResponse"
+        "400":
+          description: Invalid file, unsupported workbook structure, or actionable workbook validation errors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceWorkbookUploadError"
+        "413":
+          description: Workbook file exceeds the 10 MB limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceWorkbookUploadError"
+        "415":
+          description: Request or file content type is unsupported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceWorkbookUploadError"
+        "500":
+          description: Unexpected internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 components:
   schemas:
     HealthStatus:
@@ -327,6 +370,299 @@ components:
         - fiscalYear
         - currency
         - result
+    VarianceWorkbookUploadInput:
+      type: object
+      additionalProperties: false
+      properties:
+        file:
+          type: string
+          contentMediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+          description: Supported VarianceIQ FY2026 v3 .xlsx workbook, up to 10 MB.
+        comparison:
+          $ref: "#/components/schemas/VarianceComparison"
+      required:
+        - file
+        - comparison
+    VarianceWorkbookValidationIssue:
+      type: object
+      properties:
+        sheet:
+          type: string
+        row:
+          type: [integer, "null"]
+        column:
+          type: [string, "null"]
+        code:
+          type: string
+        message:
+          type: string
+      required: [sheet, row, column, code, message]
+    VarianceWorkbookUploadError:
+      type: object
+      properties:
+        error:
+          type: string
+        issues:
+          type: array
+          items:
+            $ref: "#/components/schemas/VarianceWorkbookValidationIssue"
+      required: [error]
+    WorkbookReconciliationStatus:
+      type: string
+      enum: [PASS, FAIL]
+    WorkbookCheckStatus:
+      type: string
+      enum: [PASS, FAIL, WARNING, UNVERIFIED]
+    WorkbookPeriodTotals:
+      type: object
+      properties:
+        currentFy2026Usd:
+          type: number
+        priorFy2026Usd:
+          type: number
+        budgetFy2026Usd:
+          type: number
+        currentVsPriorUsd:
+          type: number
+        currentVsBudgetUsd:
+          type: number
+      required:
+        - currentFy2026Usd
+        - priorFy2026Usd
+        - budgetFy2026Usd
+        - currentVsPriorUsd
+        - currentVsBudgetUsd
+    WorkbookBuildingReconciliation:
+      type: object
+      properties:
+        region:
+          $ref: "#/components/schemas/VarianceRegion"
+        building:
+          type: string
+        sourceTotals:
+          $ref: "#/components/schemas/WorkbookPeriodTotals"
+        controlTotals:
+          $ref: "#/components/schemas/WorkbookPeriodTotals"
+        differences:
+          $ref: "#/components/schemas/WorkbookPeriodTotals"
+        status:
+          $ref: "#/components/schemas/WorkbookReconciliationStatus"
+      required: [region, building, sourceTotals, controlTotals, differences, status]
+    WorkbookControlCheck:
+      type: object
+      properties:
+        check:
+          type: string
+        reportedStatus:
+          type: string
+        computedStatus:
+          $ref: "#/components/schemas/WorkbookCheckStatus"
+        detail:
+          type: string
+        differenceUsd:
+          type: [number, "null"]
+      required: [check, reportedStatus, computedStatus, detail, differenceUsd]
+    WorkbookFarCheck:
+      type: object
+      properties:
+        projectId:
+          type: string
+        source:
+          type: string
+          enum: [AS2, AS3]
+        assetId:
+          type: string
+        capexDifferenceUsd:
+          type: number
+        remainingProjectCapexDifferenceUsd:
+          type: number
+        novemberDifferenceUsd:
+          type: number
+        decemberDifferenceUsd:
+          type: number
+        reportedStatus:
+          type: string
+        computedStatus:
+          $ref: "#/components/schemas/WorkbookCheckStatus"
+        detail:
+          type: string
+      required:
+        - projectId
+        - source
+        - assetId
+        - capexDifferenceUsd
+        - remainingProjectCapexDifferenceUsd
+        - novemberDifferenceUsd
+        - decemberDifferenceUsd
+        - reportedStatus
+        - computedStatus
+        - detail
+    WorkbookCategoryCount:
+      type: object
+      properties:
+        New Project:
+          type: integer
+        Cancelled Project:
+          type: integer
+        Timing Difference:
+          type: integer
+        Scope Increase/Decrease:
+          type: integer
+        FAR:
+          type: integer
+        Others:
+          type: integer
+      required:
+        - New Project
+        - Cancelled Project
+        - Timing Difference
+        - Scope Increase/Decrease
+        - FAR
+        - Others
+    WorkbookValidationSummary:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [PASS, WARNING]
+        validatedSheetCount:
+          type: integer
+        sourceRowsCurrent:
+          type: integer
+        sourceRowsPrior:
+          type: integer
+        sourceRowsBudget:
+          type: integer
+        projectChangeRows:
+          type: integer
+        analysisRecords:
+          type: integer
+        farAssetsMerged:
+          type: integer
+        unlinkedAs1AssetsClassifiedFar:
+          type: integer
+        categoryCounts:
+          $ref: "#/components/schemas/WorkbookCategoryCount"
+        warnings:
+          type: array
+          items:
+            type: string
+      required:
+        - status
+        - validatedSheetCount
+        - sourceRowsCurrent
+        - sourceRowsPrior
+        - sourceRowsBudget
+        - projectChangeRows
+        - analysisRecords
+        - farAssetsMerged
+        - unlinkedAs1AssetsClassifiedFar
+        - categoryCounts
+        - warnings
+    WorkbookRecordLineage:
+      type: object
+      properties:
+        projectId:
+          type: string
+        project:
+          type: string
+        sourceSchedules:
+          type: array
+          items:
+            type: string
+            enum: [AS1, AS2, AS3]
+        sourceRecordIds:
+          type: array
+          items:
+            type: string
+        linkedProjectIds:
+          type: array
+          items:
+            type: string
+        analystCategory:
+          $ref: "#/components/schemas/AnalystCategory"
+        categorySource:
+          type: string
+          enum: [Project_Changes, AS1_FAR_source_schedule]
+      required:
+        - projectId
+        - project
+        - sourceSchedules
+        - sourceRecordIds
+        - linkedProjectIds
+        - analystCategory
+        - categorySource
+    VarianceWorkbookAnalysisResponse:
+      type: object
+      properties:
+        fiscalYear:
+          type: integer
+          enum: [2026]
+        currency:
+          type: string
+          enum: [USD]
+        dataSource:
+          type: string
+          enum: [uploaded-workbook]
+        persisted:
+          type: boolean
+          enum: [false]
+        comparison:
+          $ref: "#/components/schemas/VarianceComparison"
+        analysis:
+          $ref: "#/components/schemas/ComparisonAnalysisResult"
+        validation:
+          $ref: "#/components/schemas/WorkbookValidationSummary"
+        reconciliation:
+          type: object
+          properties:
+            status:
+              $ref: "#/components/schemas/WorkbookReconciliationStatus"
+            sourceTotals:
+              $ref: "#/components/schemas/WorkbookPeriodTotals"
+            controlTotals:
+              $ref: "#/components/schemas/WorkbookPeriodTotals"
+            differences:
+              $ref: "#/components/schemas/WorkbookPeriodTotals"
+            byBuilding:
+              type: array
+              items:
+                $ref: "#/components/schemas/WorkbookBuildingReconciliation"
+            qaChecks:
+              type: array
+              items:
+                $ref: "#/components/schemas/WorkbookControlCheck"
+            scenarioChecks:
+              type: array
+              items:
+                $ref: "#/components/schemas/WorkbookControlCheck"
+            farChecks:
+              type: array
+              items:
+                $ref: "#/components/schemas/WorkbookFarCheck"
+          required:
+            - status
+            - sourceTotals
+            - controlTotals
+            - differences
+            - byBuilding
+            - qaChecks
+            - scenarioChecks
+            - farChecks
+        recordLineage:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkbookRecordLineage"
+      required:
+        - fiscalYear
+        - currency
+        - dataSource
+        - persisted
+        - comparison
+        - analysis
+        - validation
+        - reconciliation
+        - recordLineage
     ApiError:
       type: object
       properties:

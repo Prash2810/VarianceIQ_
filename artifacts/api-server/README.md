@@ -2,7 +2,7 @@
 
 ## FY2026 depreciation analysis
 
-`POST /api/variance/analyze` accepts an `application/json` body up to 64 KB. The endpoint runs the deterministic calculator on supplied monthly amounts; it does not parse Excel workbooks, use AI, or persist data.
+`POST /api/variance/analyze` accepts an `application/json` body up to 64 KB. It runs the deterministic calculator on supplied monthly amounts; it does not parse Excel workbooks, use AI, or persist data.
 
 The request requires:
 
@@ -35,3 +35,26 @@ curl -X POST http://localhost:8080/api/variance/analyze \
 ```
 
 Errors return JSON with a generic `error` message and, for request validation failures, field-oriented `details`. Unexpected internal errors return only `{"error":"Internal server error."}`.
+
+## Supported FY2026 workbook upload
+
+`POST /api/variance/workbook/analyze` accepts `multipart/form-data` with exactly these fields:
+
+- `file`: a VarianceIQ FY2026 synthetic v3 `.xlsx` file, at most 10 MB, with the XLSX MIME type and ZIP/XLSX signature. Macro-enabled, encrypted, unsupported, or malformed files are rejected.
+- `comparison`: exactly `Current Forecast vs Prior Month Forecast` or `Current Forecast vs Approved Budget`. Only the selected baseline is analyzed.
+
+The parser validates the v3 template and required headers in all 16 worksheets: `Start_Here`, `Building_Master`, `AS1_Current`, `AS1_Prior`, `Budget_AS1`, `AS2_Current`, `AS2_Prior`, `Budget_AS2`, `AS3_Current`, `AS3_Prior`, `Budget_AS3`, `Project_Changes`, `Control_Summary`, `QA_Checks`, `FAR_Reconciliation`, and `Scenario_QA`. AS1 rows are asset-level; AS2/AS3 rows are project-level. The workbook must supply all Jan–Oct actuals and Nov–Dec forecast values for current and prior schedules, plus Jan–Dec values for budget schedules. Blank or malformed amounts, unavailable formula results, invalid dates, duplicate IDs, unknown locations/categories, missing sheets, and unsupported headers return HTTP 400 with `issues` entries containing `sheet`, `row`, `column`, `code`, and `message`. File type/signature errors return 400 or 415; oversize files return 413.
+
+The analyst category is taken from `Project_Changes.Analyst_Variance_Category` using only these explicit labels: `New project` → `New Project`, `Cancelled project` → `Cancelled Project`, `Timing difference` → `Timing Difference`, `Scope increase/decrease` → `Scope Increase/Decrease`, `FAR` → `FAR`, and `Others` → `Others`. Any other label is rejected; categories are never inferred or reclassified. AS1 asset IDs remain distinct from project IDs. A FAR asset is merged into its originating project only when its stable linked ID, capex allocation, building, and `FAR_Reconciliation` controls match. The parser rejects inconsistent FAR links instead of treating the capitalization as additional project depreciation. A genuinely absent current/prior project can be zero-filled only when `Project_Changes` explicitly marks it as new or cancelled; blank months are never treated as zero. The deterministic calculator limit is 100 analysis records after valid FAR merges; the server rejects workbooks over that limit instead of truncating them.
+
+The response has `fiscalYear`, `currency`, `dataSource: "uploaded-workbook"`, `persisted: false`, the selected `comparison`, `analysis` (the calculator's total and supported region/building/category/project groupings), `validation` (row and category counts plus warnings), `reconciliation` (source/control totals and differences, building controls, QA/scenario outcomes, and FAR checks), and `recordLineage`. Analysis runs in memory; no file, workbook result, submission, or approval state is saved. `Control_Summary`, `QA_Checks`, `Scenario_QA`, and `FAR_Reconciliation` are read-only control references; none are used to fabricate calculated amounts.
+
+Synthetic upload example (replace the local path with a dummy v3-format workbook):
+
+```sh
+curl -X POST http://localhost:8080/api/variance/workbook/analyze \
+  -F 'file=@./synthetic-v3-workbook.xlsx;type=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' \
+  -F 'comparison=Current Forecast vs Prior Month Forecast'
+```
+
+The attached reference v3 workbook's source schedules and building Control_Summary reconcile to the cent. Its current/prior `QA_Checks` notes cite older totals, so the API correctly returns a reconciliation failure for those stale QA notes while still reporting the matching source/control totals and their differences. The API does not repair or modify the workbook.

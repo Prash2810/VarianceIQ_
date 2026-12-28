@@ -3,11 +3,15 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import { createRouter } from "./routes";
 import type { VarianceAnalyzer } from "./routes/variance/analyze";
+import type { WorkbookAnalyzer } from "./routes/variance/workbook-upload";
 import { apiErrorHandler } from "./lib/api-error-handler";
 import { logger } from "./lib/logger";
 
 export function createApiApp(
-  options: { varianceAnalyzer?: VarianceAnalyzer } = {},
+  options: {
+    varianceAnalyzer?: VarianceAnalyzer;
+    workbookAnalyzer?: WorkbookAnalyzer;
+  } = {},
 ): Express {
   const app: Express = express();
 
@@ -34,7 +38,7 @@ export function createApiApp(
   app.use(express.json({ limit: "64kb", strict: true }));
   app.use(express.urlencoded({ extended: true, limit: "64kb" }));
 
-  app.use("/api", createRouter(options.varianceAnalyzer));
+  app.use("/api", createRouter(options));
   app.use(apiErrorHandler);
 
   return app;

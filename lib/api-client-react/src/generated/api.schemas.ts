@@ -184,6 +184,194 @@ export interface VarianceAnalysisResponse {
   result: ComparisonAnalysisResult;
 }
 
+export interface VarianceWorkbookUploadInput {
+  /** Supported VarianceIQ FY2026 v3 .xlsx workbook, up to 10 MB. */
+  file: Blob | File | string;
+  comparison: VarianceComparison;
+}
+
+export interface VarianceWorkbookValidationIssue {
+  sheet: string;
+  /** @nullable */
+  row: number | null;
+  /** @nullable */
+  column: string | null;
+  code: string;
+  message: string;
+}
+
+export interface VarianceWorkbookUploadError {
+  error: string;
+  issues?: VarianceWorkbookValidationIssue[];
+}
+
+export type WorkbookReconciliationStatus = typeof WorkbookReconciliationStatus[keyof typeof WorkbookReconciliationStatus];
+
+
+export const WorkbookReconciliationStatus = {
+  PASS: 'PASS',
+  FAIL: 'FAIL',
+} as const;
+
+export type WorkbookCheckStatus = typeof WorkbookCheckStatus[keyof typeof WorkbookCheckStatus];
+
+
+export const WorkbookCheckStatus = {
+  PASS: 'PASS',
+  FAIL: 'FAIL',
+  WARNING: 'WARNING',
+  UNVERIFIED: 'UNVERIFIED',
+} as const;
+
+export interface WorkbookPeriodTotals {
+  currentFy2026Usd: number;
+  priorFy2026Usd: number;
+  budgetFy2026Usd: number;
+  currentVsPriorUsd: number;
+  currentVsBudgetUsd: number;
+}
+
+export interface WorkbookBuildingReconciliation {
+  region: VarianceRegion;
+  building: string;
+  sourceTotals: WorkbookPeriodTotals;
+  controlTotals: WorkbookPeriodTotals;
+  differences: WorkbookPeriodTotals;
+  status: WorkbookReconciliationStatus;
+}
+
+export interface WorkbookControlCheck {
+  check: string;
+  reportedStatus: string;
+  computedStatus: WorkbookCheckStatus;
+  detail: string;
+  /** @nullable */
+  differenceUsd: number | null;
+}
+
+export type WorkbookFarCheckSource = typeof WorkbookFarCheckSource[keyof typeof WorkbookFarCheckSource];
+
+
+export const WorkbookFarCheckSource = {
+  AS2: 'AS2',
+  AS3: 'AS3',
+} as const;
+
+export interface WorkbookFarCheck {
+  projectId: string;
+  source: WorkbookFarCheckSource;
+  assetId: string;
+  capexDifferenceUsd: number;
+  remainingProjectCapexDifferenceUsd: number;
+  novemberDifferenceUsd: number;
+  decemberDifferenceUsd: number;
+  reportedStatus: string;
+  computedStatus: WorkbookCheckStatus;
+  detail: string;
+}
+
+export interface WorkbookCategoryCount {
+  'New Project': number;
+  'Cancelled Project': number;
+  'Timing Difference': number;
+  'Scope Increase/Decrease': number;
+  FAR: number;
+  Others: number;
+}
+
+export type WorkbookValidationSummaryStatus = typeof WorkbookValidationSummaryStatus[keyof typeof WorkbookValidationSummaryStatus];
+
+
+export const WorkbookValidationSummaryStatus = {
+  PASS: 'PASS',
+  WARNING: 'WARNING',
+} as const;
+
+export interface WorkbookValidationSummary {
+  status: WorkbookValidationSummaryStatus;
+  validatedSheetCount: number;
+  sourceRowsCurrent: number;
+  sourceRowsPrior: number;
+  sourceRowsBudget: number;
+  projectChangeRows: number;
+  analysisRecords: number;
+  farAssetsMerged: number;
+  unlinkedAs1AssetsClassifiedFar: number;
+  categoryCounts: WorkbookCategoryCount;
+  warnings: string[];
+}
+
+export type WorkbookRecordLineageSourceSchedulesItem = typeof WorkbookRecordLineageSourceSchedulesItem[keyof typeof WorkbookRecordLineageSourceSchedulesItem];
+
+
+export const WorkbookRecordLineageSourceSchedulesItem = {
+  AS1: 'AS1',
+  AS2: 'AS2',
+  AS3: 'AS3',
+} as const;
+
+export type WorkbookRecordLineageCategorySource = typeof WorkbookRecordLineageCategorySource[keyof typeof WorkbookRecordLineageCategorySource];
+
+
+export const WorkbookRecordLineageCategorySource = {
+  Project_Changes: 'Project_Changes',
+  AS1_FAR_source_schedule: 'AS1_FAR_source_schedule',
+} as const;
+
+export interface WorkbookRecordLineage {
+  projectId: string;
+  project: string;
+  sourceSchedules: WorkbookRecordLineageSourceSchedulesItem[];
+  sourceRecordIds: string[];
+  linkedProjectIds: string[];
+  analystCategory: AnalystCategory;
+  categorySource: WorkbookRecordLineageCategorySource;
+}
+
+export type VarianceWorkbookAnalysisResponseFiscalYear = typeof VarianceWorkbookAnalysisResponseFiscalYear[keyof typeof VarianceWorkbookAnalysisResponseFiscalYear];
+
+
+export const VarianceWorkbookAnalysisResponseFiscalYear = {
+  NUMBER_2026: 2026,
+} as const;
+
+export type VarianceWorkbookAnalysisResponseCurrency = typeof VarianceWorkbookAnalysisResponseCurrency[keyof typeof VarianceWorkbookAnalysisResponseCurrency];
+
+
+export const VarianceWorkbookAnalysisResponseCurrency = {
+  USD: 'USD',
+} as const;
+
+export type VarianceWorkbookAnalysisResponseDataSource = typeof VarianceWorkbookAnalysisResponseDataSource[keyof typeof VarianceWorkbookAnalysisResponseDataSource];
+
+
+export const VarianceWorkbookAnalysisResponseDataSource = {
+  'uploaded-workbook': 'uploaded-workbook',
+} as const;
+
+export type VarianceWorkbookAnalysisResponseReconciliation = {
+  status: WorkbookReconciliationStatus;
+  sourceTotals: WorkbookPeriodTotals;
+  controlTotals: WorkbookPeriodTotals;
+  differences: WorkbookPeriodTotals;
+  byBuilding: WorkbookBuildingReconciliation[];
+  qaChecks: WorkbookControlCheck[];
+  scenarioChecks: WorkbookControlCheck[];
+  farChecks: WorkbookFarCheck[];
+};
+
+export interface VarianceWorkbookAnalysisResponse {
+  fiscalYear: VarianceWorkbookAnalysisResponseFiscalYear;
+  currency: VarianceWorkbookAnalysisResponseCurrency;
+  dataSource: VarianceWorkbookAnalysisResponseDataSource;
+  persisted: false;
+  comparison: VarianceComparison;
+  analysis: ComparisonAnalysisResult;
+  validation: WorkbookValidationSummary;
+  reconciliation: VarianceWorkbookAnalysisResponseReconciliation;
+  recordLineage: WorkbookRecordLineage[];
+}
+
 export interface ApiError {
   error: string;
   details?: string[];

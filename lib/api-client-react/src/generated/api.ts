@@ -28,7 +28,10 @@ import type {
   ApiError,
   HealthStatus,
   VarianceAnalysisInput,
-  VarianceAnalysisResponse
+  VarianceAnalysisResponse,
+  VarianceWorkbookAnalysisResponse,
+  VarianceWorkbookUploadError,
+  VarianceWorkbookUploadInput
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -266,5 +269,84 @@ export const useAnalyzeVariance = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getAnalyzeVarianceMutationOptions(options), queryClient);
+    }
+
+export const getAnalyzeVarianceWorkbookUrl = () => {
+
+
+
+
+  return `/api/variance/workbook/analyze`
+}
+
+/**
+ * Parses the supported v3 depreciation workbook in memory, applies the selected comparison through the deterministic variance calculator, and reconciles source schedules to workbook controls. Uploaded data is not persisted and is not analyzed with AI.
+ * @summary Validate and analyze an FY2026 workbook
+ */
+export const analyzeVarianceWorkbook = async (varianceWorkbookUploadInput: VarianceWorkbookUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<VarianceWorkbookAnalysisResponse> => {
+    const formData = new FormData();
+formData.append(`file`, varianceWorkbookUploadInput.file instanceof Blob ? varianceWorkbookUploadInput.file : new Blob([varianceWorkbookUploadInput.file], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+formData.append(`comparison`, varianceWorkbookUploadInput.comparison);
+
+  return customFetch<VarianceWorkbookAnalysisResponse>(getAnalyzeVarianceWorkbookUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getAnalyzeVarianceWorkbookMutationKey = () => ['analyzeVarianceWorkbook'] as const;
+
+export const getAnalyzeVarianceWorkbookMutationOptions = <TError = ErrorType<VarianceWorkbookUploadError | ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof analyzeVarianceWorkbook>>, TError,AnalyzeVarianceWorkbookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof analyzeVarianceWorkbook>>, TError,AnalyzeVarianceWorkbookMutationVariables, TContext> => {
+
+const mutationKey = getAnalyzeVarianceWorkbookMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof analyzeVarianceWorkbook>>, AnalyzeVarianceWorkbookMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  analyzeVarianceWorkbook(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AnalyzeVarianceWorkbookMutationResult = NonNullable<Awaited<ReturnType<typeof analyzeVarianceWorkbook>>>
+    export type AnalyzeVarianceWorkbookMutationBody = BodyType<VarianceWorkbookUploadInput>
+    export type AnalyzeVarianceWorkbookMutationError = ErrorType<VarianceWorkbookUploadError | ApiError>
+    export type AnalyzeVarianceWorkbookMutationVariables = {data: BodyType<VarianceWorkbookUploadInput>}
+
+    /**
+ * Parses the supported v3 depreciation workbook in memory, applies the selected comparison through the deterministic variance calculator, and reconciles source schedules to workbook controls. Uploaded data is not persisted and is not analyzed with AI.
+ * @summary Validate and analyze an FY2026 workbook
+ */
+export const useAnalyzeVarianceWorkbook = <TError = ErrorType<VarianceWorkbookUploadError | ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof analyzeVarianceWorkbook>>, TError,AnalyzeVarianceWorkbookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof analyzeVarianceWorkbook>>,
+        TError,
+        AnalyzeVarianceWorkbookMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAnalyzeVarianceWorkbookMutationOptions(options), queryClient);
     }
 

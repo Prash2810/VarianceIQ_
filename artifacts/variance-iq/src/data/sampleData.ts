@@ -18,8 +18,8 @@ export type Submission = {
 };
 
 /**
- * Workflow-only illustrative records. They do not contain calculated
- * financial variances because workbook analysis is not connected to the UI.
+ * Workflow-only illustrative records. They remain separate from temporary
+ * deterministic analysis results returned for an uploaded workbook.
  */
 export const submissions: Submission[] = [
   { entity: 'North America Operations', region: 'Americas', submittedBy: 'Maya Chen', submitted: '31 Oct 2026', status: 'Ready for review' },

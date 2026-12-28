@@ -1,5 +1,6 @@
 export type CustomFetchOptions = RequestInit & {
   responseType?: "json" | "text" | "blob" | "auto";
+  onUploadProgress?: (progress: { loaded: number; total: number }) => void;
 };
 
 export type ErrorType<T = unknown> = ApiError<T>;
@@ -322,12 +323,75 @@ async function parseSuccessBody(
   }
 }
 
+function xhrRequest(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  headers: Headers,
+  onUploadProgress: NonNullable<CustomFetchOptions["onUploadProgress"]>,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const url = resolveUrl(input);
+    xhr.open(resolveMethod(input, init.method), url, true);
+    xhr.responseType = "text";
+    xhr.withCredentials = init.credentials === "include";
+    headers.forEach((value, name) => xhr.setRequestHeader(name, value));
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable) {
+        onUploadProgress({ loaded: event.loaded, total: event.total });
+      }
+    });
+    xhr.addEventListener("load", () => {
+      if (xhr.status === 0) {
+        reject(new TypeError("Network request failed."));
+        return;
+      }
+      const responseHeaders = new Headers();
+      for (const line of xhr.getAllResponseHeaders().trim().split(/[\r\n]+/)) {
+        if (!line) continue;
+        const separator = line.indexOf(":");
+        if (separator < 0) continue;
+        responseHeaders.append(
+          line.slice(0, separator).trim(),
+          line.slice(separator + 1).trim(),
+        );
+      }
+      resolve(
+        new Response(xhr.responseText, {
+          status: xhr.status,
+          statusText: xhr.statusText,
+          headers: responseHeaders,
+        }),
+      );
+    });
+    xhr.addEventListener("error", () => {
+      reject(new TypeError("Network request failed."));
+    });
+    xhr.addEventListener("abort", () => {
+      reject(new DOMException("The request was aborted.", "AbortError"));
+    });
+    if (init.signal) {
+      if (init.signal.aborted) {
+        xhr.abort();
+        return;
+      }
+      init.signal.addEventListener("abort", () => xhr.abort(), { once: true });
+    }
+    xhr.send(init.body as XMLHttpRequestBodyInit | null);
+  });
+}
+
 export async function customFetch<T = unknown>(
   input: RequestInfo | URL,
   options: CustomFetchOptions = {},
 ): Promise<T> {
   input = applyBaseUrl(input);
-  const { responseType = "auto", headers: headersInit, ...init } = options;
+  const {
+    responseType = "auto",
+    headers: headersInit,
+    onUploadProgress,
+    ...init
+  } = options;
 
   const method = resolveMethod(input, init.method);
 
@@ -360,7 +424,12 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { ...init, method, headers });
+  const hasFormDataBody =
+    typeof FormData !== "undefined" && init.body instanceof FormData;
+  const response =
+    hasFormDataBody && onUploadProgress
+      ? await xhrRequest(input, { ...init, method }, headers, onUploadProgress)
+      : await fetch(input, { ...init, method, headers });
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);
