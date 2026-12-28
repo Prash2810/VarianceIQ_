@@ -49,11 +49,13 @@ interface UploadResponse {
     byProject: Array<{
       projectId: string;
       currentFy2026Usd: number;
+      comparisonFy2026Usd: number;
     }>;
   };
   validation?: {
     status: string;
     sourceRowsCurrent: number;
+    sourceRowsPrior: number;
     analysisRecords: number;
     farAssetsMerged: number;
     unlinkedAs1AssetsClassifiedFar: number;

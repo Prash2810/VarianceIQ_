@@ -2434,27 +2434,6 @@ function validateProjectChangeLinks(
     }
   }
 
-  for (const period of ["current", "prior", "budget"] as const) {
-    for (const record of recordsByPeriod[period]) {
-      if (
-        record.schedule !== "AS1" &&
-        period === "current" &&
-        !currentIds.has(record.recordId)
-      ) {
-        addIssue(
-          issues,
-          cellLocation(
-            `${record.schedule}_Current`,
-            record.row,
-            "Project_ID",
-            "DUPLICATE_PROJECT_ID",
-            "Project_ID must be unique across AS2 and AS3.",
-          ),
-        );
-      }
-    }
-  }
-
 }
 
 function makeProjectMaps(

@@ -1,0 +1,1 @@
+- [ExcelJS table-part compatibility](xlsx-tableparts-compat.md) — Skip non-financial table formatting nodes when loading this v3 workbook; preserve source cell values.
