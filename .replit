@@ -2,3 +2,7 @@ modules = ["nodejs-24"]
 
 [deployment]
 router = "application"
+
+[userenv]
+
+[userenv.shared]
