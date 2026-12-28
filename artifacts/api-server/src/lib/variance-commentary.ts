@@ -24,6 +24,25 @@ type CommentaryFailureKind =
   | "provider_http_5xx"
   | "provider_transport_error";
 
+export type CommentaryValidationReason =
+  | "missing_field"
+  | "extra_field"
+  | "invalid_structure"
+  | "invalid_evidence_ref"
+  | "invalid_narrative_text"
+  | "unsupported_numeric_claim"
+  | "unsupported_status_claim"
+  | "unsupported_classification_claim"
+  | "unsupported_direction_claim"
+  | "unsupported_materiality_claim"
+  | "unsupported_category_claim"
+  | "unsupported_region_claim"
+  | "causal_claim"
+  | "missing_summary_classification"
+  | "invalid_movement_reference"
+  | "missing_movement_note"
+  | "generated_response_schema_failure";
+
 export function resolveGeminiCommentaryTimeoutMs(
   configuredValue = process.env.GEMINI_COMMENTARY_TIMEOUT_MS,
 ): number {
@@ -43,8 +62,13 @@ export const GEMINI_COMMENTARY_TIMEOUT_MS = resolveGeminiCommentaryTimeoutMs();
 export class VarianceCommentaryError extends Error {
   readonly kind: CommentaryFailureKind;
   readonly upstreamStatus?: number;
+  readonly validationReason?: CommentaryValidationReason;
 
-  constructor(kind: CommentaryFailureKind, upstreamStatus?: number) {
+  constructor(
+    kind: CommentaryFailureKind,
+    upstreamStatus?: number,
+    validationReason?: CommentaryValidationReason,
+  ) {
     super("Variance commentary could not be generated.");
     this.name = "VarianceCommentaryError";
     this.kind = kind;
@@ -55,6 +79,9 @@ export class VarianceCommentaryError extends Error {
       upstreamStatus <= 599
     ) {
       this.upstreamStatus = upstreamStatus;
+    }
+    if (kind === "invalid_response" && validationReason) {
+      this.validationReason = validationReason;
     }
   }
 }
@@ -281,6 +308,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function rejectInvalidResponse(reason: CommentaryValidationReason): never {
+  throw new VarianceCommentaryError("invalid_response", undefined, reason);
+}
+
 function isShortText(value: unknown, maxLength: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= maxLength;
 }
@@ -329,14 +360,15 @@ function validateNarrativeText(
   evidenceRefs: string[],
   summary: VarianceCommentaryInput,
 ): string {
-  if (!isShortText(value, maxLength) || /\d/.test(value)) {
-    throw new VarianceCommentaryError("invalid_response");
+  if (!isShortText(value, maxLength)) {
+    rejectInvalidResponse("invalid_narrative_text");
   }
+  if (/\d/.test(value)) rejectInvalidResponse("unsupported_numeric_claim");
   if (UNSUPPORTED_CAUSAL_LANGUAGE.test(value)) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("causal_claim");
   }
   if (RECONCILIATION_STATUS_LANGUAGE.test(value)) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("unsupported_status_claim");
   }
   const citedMeasures = measuresForEvidenceRefs(evidenceRefs, summary);
   const normalized = value.toLowerCase();
@@ -350,14 +382,14 @@ function validateNarrativeText(
       matcher.test(value) &&
       !citedMeasures.some((measure) => measure.classification === classification)
     ) {
-      throw new VarianceCommentaryError("invalid_response");
+      rejectInvalidResponse("unsupported_classification_claim");
     }
   }
   if (
     /\b(?:positive|higher|increased|increase|rose|grew)\b/i.test(normalized) &&
     !citedMeasures.some((measure) => measure.classification === "Unfavourable")
   ) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("unsupported_direction_claim");
   }
   if (
     /\b(?:negative|lower|decreased|decrease|fell|declined|decline)\b/i.test(
@@ -365,7 +397,7 @@ function validateNarrativeText(
     ) &&
     !citedMeasures.some((measure) => measure.classification === "Favourable")
   ) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("unsupported_direction_claim");
   }
   const claimsNotMaterial =
     /\b(?:not material|not materiality flagged|immaterial)\b/i.test(value);
@@ -376,10 +408,10 @@ function validateNarrativeText(
     claimsNotMaterial &&
     !citedMeasures.some((measure) => !measure.materiality.flagged)
   ) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("unsupported_materiality_claim");
   }
   if (claimsMaterial && !citedMeasures.some((measure) => measure.materiality.flagged)) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("unsupported_materiality_claim");
   }
   const lowerText = value.toLowerCase();
   const availableCategories = new Set(
@@ -399,7 +431,7 @@ function validateNarrativeText(
       !availableCategories.has(category) ||
       !evidenceRefs.includes(`category:${category}`)
     ) {
-      throw new VarianceCommentaryError("invalid_response");
+      rejectInvalidResponse("unsupported_category_claim");
     }
   }
   for (const region of ["Americas", "EMEA", "APAC"] as const) {
@@ -408,10 +440,16 @@ function validateNarrativeText(
       !summary.byRegion.some((item) => item.region === region) ||
       !evidenceRefs.includes(`region:${region}`)
     ) {
-      throw new VarianceCommentaryError("invalid_response");
+      rejectInvalidResponse("unsupported_region_claim");
     }
   }
   return value.trim();
+}
+
+function normalizeModelJson(text: string): string {
+  const trimmed = text.trim();
+  const fenced = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(trimmed);
+  return fenced?.[1] ?? text;
 }
 
 function parseModelOutput(
@@ -421,12 +459,12 @@ function parseModelOutput(
 ): GeminiModelOutput {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(normalizeModelJson(text));
   } catch {
     throw new VarianceCommentaryError("malformed_json");
   }
   if (!isRecord(parsed)) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("invalid_structure");
   }
 
   const expectedKeys = [
@@ -435,18 +473,29 @@ function parseModelOutput(
     "keyMovementNotes",
     "observations",
   ];
+  const actualKeys = Object.keys(parsed);
+  if (expectedKeys.some((key) => !actualKeys.includes(key))) {
+    rejectInvalidResponse("missing_field");
+  }
+  if (actualKeys.some((key) => !expectedKeys.includes(key))) {
+    rejectInvalidResponse("extra_field");
+  }
   if (
-    Object.keys(parsed).length !== expectedKeys.length ||
-    Object.keys(parsed).some((key) => !expectedKeys.includes(key)) ||
     !Array.isArray(parsed.keyMovementNotes) ||
-    parsed.keyMovementNotes.length !== movements.length ||
     !Array.isArray(parsed.executiveSummaryEvidenceRefs) ||
     parsed.executiveSummaryEvidenceRefs.length < 1 ||
     parsed.executiveSummaryEvidenceRefs.length > 3 ||
     !Array.isArray(parsed.observations) ||
     parsed.observations.length > 4
   ) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("invalid_structure");
+  }
+  if (parsed.keyMovementNotes.length !== movements.length) {
+    rejectInvalidResponse(
+      parsed.keyMovementNotes.length < movements.length
+        ? "missing_movement_note"
+        : "invalid_structure",
+    );
   }
 
   const allowedEvidenceRefs = new Set([
@@ -466,7 +515,7 @@ function parseModelOutput(
         typeof reference !== "string" || !allowedEvidenceRefs.has(reference),
     )
   ) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("invalid_evidence_ref");
   }
   const executiveSummaryEvidenceRefs =
     parsed.executiveSummaryEvidenceRefs as string[];
@@ -481,20 +530,28 @@ function parseModelOutput(
       .toLowerCase()
       .includes(summary.total.classification.toLowerCase())
   ) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("missing_summary_classification");
   }
 
   const expectedMovementRefs = new Set(movements.map((item) => item.reference));
   const usedMovementRefs = new Set<string>();
   const keyMovementNotes = parsed.keyMovementNotes.map((rawItem) => {
+    if (!isRecord(rawItem)) {
+      rejectInvalidResponse("invalid_structure");
+    }
+    const movementKeys = Object.keys(rawItem);
+    if (["reference", "commentary"].some((key) => !movementKeys.includes(key))) {
+      rejectInvalidResponse("missing_field");
+    }
+    if (movementKeys.some((key) => !["reference", "commentary"].includes(key))) {
+      rejectInvalidResponse("extra_field");
+    }
     if (
-      !isRecord(rawItem) ||
-      Object.keys(rawItem).length !== 2 ||
       !isShortText(rawItem.reference, 120) ||
       !expectedMovementRefs.has(rawItem.reference) ||
       usedMovementRefs.has(rawItem.reference)
     ) {
-      throw new VarianceCommentaryError("invalid_response");
+      rejectInvalidResponse("invalid_movement_reference");
     }
     usedMovementRefs.add(rawItem.reference);
     return {
@@ -508,27 +565,47 @@ function parseModelOutput(
     };
   });
   if (usedMovementRefs.size !== expectedMovementRefs.size) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("missing_movement_note");
   }
 
   const allowedCategories = new Set(
     summary.byAnalystCategory.map((item) => item.analystCategory),
   );
   const observations = parsed.observations.map((rawItem) => {
+    if (!isRecord(rawItem)) {
+      rejectInvalidResponse("invalid_structure");
+    }
+    const observationKeys = Object.keys(rawItem);
     if (
-      !isRecord(rawItem) ||
-      Object.keys(rawItem).length !== 3 ||
+      ["kind", "narrative", "evidenceRefs"].some(
+        (key) => !observationKeys.includes(key),
+      )
+    ) {
+      rejectInvalidResponse("missing_field");
+    }
+    if (
+      observationKeys.some(
+        (key) => !["kind", "narrative", "evidenceRefs"].includes(key),
+      )
+    ) {
+      rejectInvalidResponse("extra_field");
+    }
+    if (
       (rawItem.kind !== "observed_fact" &&
         rawItem.kind !== "possible_explanation") ||
       !Array.isArray(rawItem.evidenceRefs) ||
       rawItem.evidenceRefs.length < 1 ||
-      rawItem.evidenceRefs.length > 3 ||
+      rawItem.evidenceRefs.length > 3
+    ) {
+      rejectInvalidResponse("invalid_structure");
+    }
+    if (
       rawItem.evidenceRefs.some(
         (reference) =>
           typeof reference !== "string" || !allowedEvidenceRefs.has(reference),
       )
     ) {
-      throw new VarianceCommentaryError("invalid_response");
+      rejectInvalidResponse("invalid_evidence_ref");
     }
     const evidenceRefs = rawItem.evidenceRefs as string[];
     let narrative = validateNarrativeText(
@@ -543,7 +620,7 @@ function parseModelOutput(
         .map((reference) => reference.slice("category:".length))
         .filter((category) => allowedCategories.has(category as AnalystCategory));
       if (referencedCategories.length !== 1) {
-        throw new VarianceCommentaryError("invalid_response");
+        rejectInvalidResponse("unsupported_category_claim");
       }
       const expectedNarrative =
         `The analyst-supplied ${referencedCategories[0]} label may merit review; ` +
@@ -673,7 +750,7 @@ export async function generateVarianceCommentary(
 
   const validated = GenerateVarianceCommentaryResponse.safeParse(response);
   if (!validated.success) {
-    throw new VarianceCommentaryError("invalid_response");
+    rejectInvalidResponse("generated_response_schema_failure");
   }
   return validated.data;
 }

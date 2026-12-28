@@ -9,6 +9,7 @@ import {
   GEMINI_COMMENTARY_MODEL,
   generateVarianceCommentary,
   VarianceCommentaryError,
+  type CommentaryValidationReason,
 } from "../../lib/variance-commentary.ts";
 import { logger } from "../../lib/logger.ts";
 
@@ -33,6 +34,7 @@ type CommentaryFailureResponse = {
   message: string;
   failureCategory: string;
   upstreamStatus?: number;
+  validationReason?: CommentaryValidationReason;
 };
 
 function findUnknownKey(
@@ -218,6 +220,9 @@ function errorStatusAndMessage(
         message:
           "Gemini's response did not pass the evidence and content checks. Deterministic results are unchanged.",
         failureCategory: "semantic_validation_rejection",
+        ...(error.validationReason
+          ? { validationReason: error.validationReason }
+          : {}),
       };
     case "malformed_json":
       return {
@@ -337,6 +342,9 @@ export function createVarianceCommentaryRouter(
           ...(mapped.upstreamStatus === undefined
             ? {}
             : { upstreamStatus: mapped.upstreamStatus }),
+          ...(mapped.validationReason
+            ? { validationReason: mapped.validationReason }
+            : {}),
           elapsedMs: Date.now() - startedAt,
           model: GEMINI_COMMENTARY_MODEL,
         },

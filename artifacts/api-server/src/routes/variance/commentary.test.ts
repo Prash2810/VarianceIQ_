@@ -36,7 +36,12 @@ type CommentaryApiBundle = {
       | "provider_http_5xx"
       | "provider_transport_error",
     upstreamStatus?: number,
-  ) => Error & { kind: string; upstreamStatus?: number };
+    validationReason?: string,
+  ) => Error & {
+    kind: string;
+    upstreamStatus?: number;
+    validationReason?: string;
+  };
 };
 
 const originalNodeEnv = process.env.NODE_ENV;
@@ -182,6 +187,22 @@ async function runService(
   });
 }
 
+async function assertValidationReason(
+  text: string,
+  expectedReason: string,
+): Promise<void> {
+  const originalSummary = structuredClone(input);
+  let caught: unknown;
+  try {
+    await runService(text);
+  } catch (error) {
+    caught = error;
+  }
+  assert.ok(caught instanceof VarianceCommentaryError);
+  assert.equal(caught.validationReason, expectedReason);
+  assert.deepEqual(input, originalSummary);
+}
+
 let server: Server;
 let apiUrl = "";
 let serverKeyConfigured = true;
@@ -317,10 +338,133 @@ test("returns a safe not-configured failure without calling the model", async ()
 
 test("rejects malformed model JSON", async () => {
   await assert.rejects(
-    runService("not-json"),
+    runService('{"executiveSummary":'),
     (error: unknown) =>
       error instanceof VarianceCommentaryError &&
       error.kind === "malformed_json",
+  );
+});
+
+test("accepts plain and fully fenced JSON but rejects prose wrappers", async () => {
+  const plain = await runService(JSON.stringify(modelOutput()));
+  assert.equal(plain.executiveSummary, modelOutput().executiveSummary);
+
+  const fenced = await runService(
+    `\`\`\`json\n${JSON.stringify(modelOutput())}\n\`\`\``,
+  );
+  assert.equal(fenced.executiveSummary, modelOutput().executiveSummary);
+
+  await assert.rejects(
+    runService(`Here is the JSON:\n${JSON.stringify(modelOutput())}`),
+    (error: unknown) =>
+      error instanceof VarianceCommentaryError &&
+      error.kind === "malformed_json",
+  );
+  await assert.rejects(
+    runService(`\`\`\`json\n${JSON.stringify(modelOutput())}`),
+    (error: unknown) =>
+      error instanceof VarianceCommentaryError &&
+      error.kind === "malformed_json",
+  );
+});
+
+test("assigns fixed reason codes to semantic validation failures", async () => {
+  const missingField = { ...modelOutput() };
+  delete (missingField as Record<string, unknown>).observations;
+  const extraField = modelOutput({ unexpected: "not accepted" });
+  const invalidReference = modelOutput({
+    executiveSummaryEvidenceRefs: ["project:unknown"],
+  });
+  const invalidNarrative = modelOutput({ executiveSummary: "" });
+  const numericClaim = modelOutput({
+    executiveSummary: "The FY2026 result is Unfavourable.",
+  });
+  const statusClaim = modelOutput({
+    executiveSummary: "The Unfavourable result passed review.",
+  });
+  const classificationClaim = modelOutput({
+    executiveSummary: "The Unfavourable and Favourable results are both cited.",
+  });
+  const directionClaim = modelOutput({
+    executiveSummary: "The Unfavourable result has a negative movement.",
+  });
+  const materialityClaim = modelOutput({
+    executiveSummary: "The Unfavourable result is immaterial.",
+  });
+  const categoryClaim = modelOutput({
+    executiveSummary: "The Unfavourable result includes New Project.",
+  });
+  const regionClaim = modelOutput({
+    executiveSummary: "The Unfavourable APAC result is noted.",
+    executiveSummaryEvidenceRefs: ["summary.total"],
+  });
+  const causalClaim = modelOutput({
+    executiveSummary: "The Unfavourable result is because of another event.",
+  });
+  const missingClassification = modelOutput({
+    executiveSummary: "The consolidated result is tracked for review.",
+  });
+  const invalidMovement = modelOutput({
+    keyMovementNotes: [
+      {
+        reference: "region:Unknown",
+        commentary: "The regional result is tagged Unfavourable.",
+      },
+      ...modelOutput().keyMovementNotes.slice(1),
+    ],
+  });
+  const missingMovement = modelOutput({
+    keyMovementNotes: modelOutput().keyMovementNotes.slice(1),
+  });
+  const invalidRoot = "[]";
+  const invalidShape = modelOutput({ observations: "not an array" });
+  const invalidExplanationCategory = modelOutput({
+    observations: [
+      {
+        kind: "possible_explanation",
+        narrative:
+          "The analyst-supplied Timing Difference label may merit review; these aggregated figures do not establish an underlying cause.",
+        evidenceRefs: [
+          "category:Timing Difference",
+          "category:Timing Difference",
+        ],
+      },
+    ],
+  });
+
+  const cases = [
+    ["missing_field", JSON.stringify(missingField)],
+    ["extra_field", JSON.stringify(extraField)],
+    ["invalid_structure", invalidRoot],
+    ["invalid_structure", JSON.stringify(invalidShape)],
+    ["invalid_evidence_ref", JSON.stringify(invalidReference)],
+    ["invalid_narrative_text", JSON.stringify(invalidNarrative)],
+    ["unsupported_numeric_claim", JSON.stringify(numericClaim)],
+    ["unsupported_status_claim", JSON.stringify(statusClaim)],
+    ["unsupported_classification_claim", JSON.stringify(classificationClaim)],
+    ["unsupported_direction_claim", JSON.stringify(directionClaim)],
+    ["unsupported_materiality_claim", JSON.stringify(materialityClaim)],
+    ["unsupported_category_claim", JSON.stringify(categoryClaim)],
+    ["unsupported_category_claim", JSON.stringify(invalidExplanationCategory)],
+    ["unsupported_region_claim", JSON.stringify(regionClaim)],
+    ["causal_claim", JSON.stringify(causalClaim)],
+    ["missing_summary_classification", JSON.stringify(missingClassification)],
+    ["invalid_movement_reference", JSON.stringify(invalidMovement)],
+    ["missing_movement_note", JSON.stringify(missingMovement)],
+  ] as const;
+
+  for (const [reason, text] of cases) {
+    await assertValidationReason(text, reason);
+  }
+
+  await assert.rejects(
+    runService(JSON.stringify(modelOutput()), async () => ({
+      text: JSON.stringify(modelOutput()),
+      modelVersion: "v".repeat(121),
+    })),
+    (error: unknown) =>
+      error instanceof VarianceCommentaryError &&
+      error.validationReason === "generated_response_schema_failure",
   );
 });
 
