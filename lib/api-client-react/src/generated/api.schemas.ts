@@ -410,11 +410,36 @@ export interface CommentaryMeasure {
   materiality: CommentaryMateriality;
 }
 
+export interface CommentaryOutcomeCounts {
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  pass: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  warning: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  fail: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  unverified: number;
+}
+
 export interface CommentaryReconciliation {
   status: WorkbookReconciliationStatus;
   dollarControlStatus: WorkbookControlStatus;
   farStatus: WorkbookControlStatus;
   percentageStatus: WorkbookCheckStatus;
+  qaOutcomes: CommentaryOutcomeCounts;
+  scenarioOutcomes: CommentaryOutcomeCounts;
 }
 
 export type CommentaryRegionGroup = CommentaryMeasure & {
@@ -425,7 +450,7 @@ export type CommentaryBuildingGroup = CommentaryMeasure & {
   region: VarianceRegion;
   /**
      * @maxLength 20
-     * @pattern ^Building group [0-9]{2}$
+     * @pattern ^Building group [0-9]{2,3}$
      */
   buildingGroup: string;
 };
@@ -469,6 +494,13 @@ export interface VarianceCommentaryMovement {
   varianceUsd: UsdAmount;
   classification: VarianceClassification;
   materialityFlagged: boolean;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 100
+     */
+  evidenceRefs: string[];
   /**
      * @minLength 1
      * @maxLength 220
@@ -520,6 +552,13 @@ export interface VarianceCommentaryResponse {
      * @maxLength 480
      */
   executiveSummary: string;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 100
+     */
+  executiveSummaryEvidenceRefs: string[];
   /** @maxItems 5 */
   keyMovements: VarianceCommentaryMovement[];
   /** @maxItems 5 */

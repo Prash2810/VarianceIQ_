@@ -3,6 +3,18 @@ import type {
   VarianceWorkbookAnalysisResponse,
 } from "@workspace/api-client-react";
 
+function countOutcomes(
+  checks: VarianceWorkbookAnalysisResponse["reconciliation"]["qaChecks"],
+): VarianceCommentaryInput["reconciliation"]["qaOutcomes"] {
+  return checks.reduce(
+    (counts, check) => {
+      counts[check.computedStatus.toLowerCase() as keyof typeof counts] += 1;
+      return counts;
+    },
+    { pass: 0, warning: 0, fail: 0, unverified: 0 },
+  );
+}
+
 export function toVarianceCommentaryInput(
   result: VarianceWorkbookAnalysisResponse,
 ): VarianceCommentaryInput {
@@ -51,6 +63,8 @@ export function toVarianceCommentaryInput(
       dollarControlStatus: result.reconciliation.dollarControlStatus,
       farStatus: result.reconciliation.farStatus,
       percentageStatus: result.reconciliation.percentageStatus,
+      qaOutcomes: countOutcomes(result.reconciliation.qaChecks),
+      scenarioOutcomes: countOutcomes(result.reconciliation.scenarioChecks),
     },
     byRegion: result.analysis.byRegion.map((group) => ({
       region: group.region,

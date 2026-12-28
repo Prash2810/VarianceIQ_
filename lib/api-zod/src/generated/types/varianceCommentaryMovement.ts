@@ -20,6 +20,13 @@ export interface VarianceCommentaryMovement {
   classification: VarianceClassification;
   materialityFlagged: boolean;
   /**
+     * @minItems 1
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 100
+     */
+  evidenceRefs: string[];
+  /**
      * @minLength 1
      * @maxLength 220
      */

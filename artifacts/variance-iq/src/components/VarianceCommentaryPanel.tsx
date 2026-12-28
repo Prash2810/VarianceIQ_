@@ -100,7 +100,13 @@ export function VarianceCommentaryPanel({
           ) : (
             <Sparkles size={14} />
           )}
-          {mutation.isPending ? "Generating…" : "Generate commentary"}
+          {mutation.isPending
+            ? "Generating…"
+            : failure
+              ? "Retry commentary"
+              : commentary
+                ? "Regenerate commentary"
+                : "Generate commentary"}
         </button>
       </div>
 
@@ -146,6 +152,9 @@ export function VarianceCommentaryPanel({
           <p className="commentary-executive-summary">
             {commentary.executiveSummary}
           </p>
+          <small className="commentary-evidence-refs">
+            Evidence: {commentary.executiveSummaryEvidenceRefs.join(" · ")}
+          </small>
 
           {commentary.keyMovements.length > 0 && (
             <div className="commentary-movements">
@@ -166,6 +175,9 @@ export function VarianceCommentaryPanel({
                   </div>
                   <b className="mono">{formatUsd(movement.varianceUsd)}</b>
                   <p>{movement.commentary}</p>
+                  <small className="commentary-evidence-refs">
+                    Evidence: {movement.evidenceRefs.join(" · ")}
+                  </small>
                 </article>
               ))}
             </div>

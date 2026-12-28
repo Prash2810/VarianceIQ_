@@ -14,6 +14,7 @@ export * from './commentaryBuildingGroup';
 export * from './commentaryCategoryGroup';
 export * from './commentaryMateriality';
 export * from './commentaryMeasure';
+export * from './commentaryOutcomeCounts';
 export * from './commentaryReconciliation';
 export * from './commentaryRegionGroup';
 export * from './comparisonAnalysisResult';

@@ -15,6 +15,13 @@ export interface VarianceCommentaryResponse {
      * @maxLength 480
      */
   executiveSummary: string;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 100
+     */
+  executiveSummaryEvidenceRefs: string[];
   /** @maxItems 5 */
   keyMovements: VarianceCommentaryMovement[];
   /** @maxItems 5 */

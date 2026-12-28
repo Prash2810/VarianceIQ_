@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CommentaryOutcomeCounts } from './commentaryOutcomeCounts';
 import type { WorkbookCheckStatus } from './workbookCheckStatus';
 import type { WorkbookControlStatus } from './workbookControlStatus';
 import type { WorkbookReconciliationStatus } from './workbookReconciliationStatus';
@@ -14,4 +15,6 @@ export interface CommentaryReconciliation {
   dollarControlStatus: WorkbookControlStatus;
   farStatus: WorkbookControlStatus;
   percentageStatus: WorkbookCheckStatus;
+  qaOutcomes: CommentaryOutcomeCounts;
+  scenarioOutcomes: CommentaryOutcomeCounts;
 }

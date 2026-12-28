@@ -837,11 +837,38 @@ components:
           $ref: "#/components/schemas/WorkbookControlStatus"
         percentageStatus:
           $ref: "#/components/schemas/WorkbookCheckStatus"
+        qaOutcomes:
+          $ref: "#/components/schemas/CommentaryOutcomeCounts"
+        scenarioOutcomes:
+          $ref: "#/components/schemas/CommentaryOutcomeCounts"
       required:
         - status
         - dollarControlStatus
         - farStatus
         - percentageStatus
+        - qaOutcomes
+        - scenarioOutcomes
+    CommentaryOutcomeCounts:
+      type: object
+      additionalProperties: false
+      properties:
+        pass:
+          type: integer
+          minimum: 0
+          maximum: 100
+        warning:
+          type: integer
+          minimum: 0
+          maximum: 100
+        fail:
+          type: integer
+          minimum: 0
+          maximum: 100
+        unverified:
+          type: integer
+          minimum: 0
+          maximum: 100
+      required: [pass, warning, fail, unverified]
     CommentaryRegionGroup:
       allOf:
         - $ref: "#/components/schemas/CommentaryMeasure"
@@ -861,7 +888,7 @@ components:
               $ref: "#/components/schemas/VarianceRegion"
             buildingGroup:
               type: string
-              pattern: "^Building group [0-9]{2}$"
+              pattern: "^Building group [0-9]{2,3}$"
               maxLength: 20
           required: [region, buildingGroup]
     CommentaryCategoryGroup:
@@ -890,6 +917,14 @@ components:
           $ref: "#/components/schemas/VarianceClassification"
         materialityFlagged:
           type: boolean
+        evidenceRefs:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
         commentary:
           type: string
           minLength: 1
@@ -900,6 +935,7 @@ components:
         - varianceUsd
         - classification
         - materialityFlagged
+        - evidenceRefs
         - commentary
     VarianceCommentaryObservation:
       type: object
@@ -945,6 +981,14 @@ components:
           type: string
           minLength: 1
           maxLength: 480
+        executiveSummaryEvidenceRefs:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
         keyMovements:
           type: array
           maxItems: 5
@@ -969,6 +1013,7 @@ components:
           $ref: "#/components/schemas/VarianceCommentaryModelMetadata"
       required:
         - executiveSummary
+        - executiveSummaryEvidenceRefs
         - keyMovements
         - observations
         - evidenceGaps

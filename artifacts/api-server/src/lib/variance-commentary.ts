@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import {
   GenerateVarianceCommentaryResponse,
+  type AnalystCategory,
   type VarianceCommentaryInput,
   type VarianceCommentaryResponse,
 } from "@workspace/api-zod";
@@ -18,9 +19,12 @@ type CommentaryFailureKind =
   | "unavailable";
 
 export class VarianceCommentaryError extends Error {
-  constructor(readonly kind: CommentaryFailureKind) {
+  readonly kind: CommentaryFailureKind;
+
+  constructor(kind: CommentaryFailureKind) {
     super("Variance commentary could not be generated.");
     this.name = "VarianceCommentaryError";
+    this.kind = kind;
   }
 }
 
@@ -35,6 +39,7 @@ type CandidateMovement = {
 
 type GeminiModelOutput = {
   executiveSummary: string;
+  executiveSummaryEvidenceRefs: string[];
   keyMovementNotes: Array<{ reference: string; commentary: string }>;
   observations: Array<{
     kind: "observed_fact" | "possible_explanation";
@@ -73,33 +78,42 @@ const SYSTEM_INSTRUCTION = [
 ].join(" ");
 
 const MODEL_OUTPUT_JSON_SCHEMA = {
-  type: "OBJECT",
+  type: "object",
   additionalProperties: false,
-  required: ["executiveSummary", "keyMovementNotes", "observations"],
+  required: [
+    "executiveSummary",
+    "executiveSummaryEvidenceRefs",
+    "keyMovementNotes",
+    "observations",
+  ],
   properties: {
-    executiveSummary: { type: "STRING" },
+    executiveSummary: { type: "string" },
+    executiveSummaryEvidenceRefs: {
+      type: "array",
+      items: { type: "string" },
+    },
     keyMovementNotes: {
-      type: "ARRAY",
+      type: "array",
       items: {
-        type: "OBJECT",
+        type: "object",
         additionalProperties: false,
         required: ["reference", "commentary"],
         properties: {
-          reference: { type: "STRING" },
-          commentary: { type: "STRING" },
+          reference: { type: "string" },
+          commentary: { type: "string" },
         },
       },
     },
     observations: {
-      type: "ARRAY",
+      type: "array",
       items: {
-        type: "OBJECT",
+        type: "object",
         additionalProperties: false,
         required: ["kind", "narrative", "evidenceRefs"],
         properties: {
-          kind: { type: "STRING", enum: ["observed_fact", "possible_explanation"] },
-          narrative: { type: "STRING" },
-          evidenceRefs: { type: "ARRAY", items: { type: "STRING" } },
+          kind: { type: "string", enum: ["observed_fact", "possible_explanation"] },
+          narrative: { type: "string" },
+          evidenceRefs: { type: "array", items: { type: "string" } },
         },
       },
     },
@@ -218,9 +232,9 @@ function buildPrompt(
     ],
   };
   return [
-    "Write a brief executive summary, one short note for each supplied candidateKeyMovement, and up to four evidence-cited observations.",
+    "Write a brief executive summary with one to three evidenceRefs, one short note for each supplied candidateKeyMovement, and up to four evidence-cited observations.",
     "keyMovementNotes must contain exactly one item for each candidate reference. Prose must contain no digits or numeric values.",
-    "For possible_explanation observations, only state that an analyst-supplied category is recorded and that its underlying cause cannot be confirmed from these aggregates.",
+    "For a possible_explanation, use this exact safe wording with one cited category: The analyst-supplied [category] label may merit review; these aggregated figures do not establish an underlying cause. Do not add any specific cause.",
     "If the supplied evidence does not support a useful observation, return an empty observations array and rely on the application's fixed evidence-gap list.",
     "Evidence (JSON):",
     JSON.stringify(safeEvidence),
@@ -236,14 +250,130 @@ function isShortText(value: unknown, maxLength: number): value is string {
 }
 
 const UNSUPPORTED_CAUSAL_LANGUAGE =
-  /\b(?:because|caused by|due to|driven by|resulted from|attributed to|reflects?|explains?|originates? from|stems? from|associated with)\b/i;
+  /\b(?:because|caus(?:es|ed|ing)|due to|driven by|result(?:ed|s) from|as a result of|attributed to|reflects?|explain(?:s|ed)?|originates? from|stems? from|associated with|contributed to|led to)\b/i;
+const RECONCILIATION_STATUS_LANGUAGE =
+  /\b(?:pass(?:ed)?|fail(?:ed)?|warning|unverified|reconciliation|reconciled)\b/i;
 
-function validateNarrativeText(value: unknown, maxLength: number): string {
+function measuresForEvidenceRefs(
+  evidenceRefs: string[],
+  summary: VarianceCommentaryInput,
+): VarianceCommentaryInput["total"][] {
+  const measures: VarianceCommentaryInput["total"][] = [];
+  for (const reference of evidenceRefs) {
+    if (reference === "summary.total") {
+      measures.push(summary.total);
+      continue;
+    }
+    const region = summary.byRegion.find(
+      (item) => reference === `region:${item.region}`,
+    );
+    if (region) {
+      measures.push(region);
+      continue;
+    }
+    const building = summary.byBuilding.find(
+      (item) =>
+        reference === `building:${item.region}:${item.buildingGroup}`,
+    );
+    if (building) {
+      measures.push(building);
+      continue;
+    }
+    const category = summary.byAnalystCategory.find(
+      (item) => reference === `category:${item.analystCategory}`,
+    );
+    if (category) measures.push(category);
+  }
+  return measures;
+}
+
+function validateNarrativeText(
+  value: unknown,
+  maxLength: number,
+  evidenceRefs: string[],
+  summary: VarianceCommentaryInput,
+): string {
   if (!isShortText(value, maxLength) || /\d/.test(value)) {
     throw new VarianceCommentaryError("invalid_response");
   }
   if (UNSUPPORTED_CAUSAL_LANGUAGE.test(value)) {
     throw new VarianceCommentaryError("invalid_response");
+  }
+  if (RECONCILIATION_STATUS_LANGUAGE.test(value)) {
+    throw new VarianceCommentaryError("invalid_response");
+  }
+  const citedMeasures = measuresForEvidenceRefs(evidenceRefs, summary);
+  const normalized = value.toLowerCase();
+  const classificationClaims = [
+    ["Unfavourable", /\bunfavourable\b/i],
+    ["Favourable", /\bfavourable\b/i],
+    ["No movement", /\bno movement\b/i],
+  ] as const;
+  for (const [classification, matcher] of classificationClaims) {
+    if (
+      matcher.test(value) &&
+      !citedMeasures.some((measure) => measure.classification === classification)
+    ) {
+      throw new VarianceCommentaryError("invalid_response");
+    }
+  }
+  if (
+    /\b(?:positive|higher|increased|increase|rose|grew)\b/i.test(normalized) &&
+    !citedMeasures.some((measure) => measure.classification === "Unfavourable")
+  ) {
+    throw new VarianceCommentaryError("invalid_response");
+  }
+  if (
+    /\b(?:negative|lower|decreased|decrease|fell|declined|decline)\b/i.test(
+      normalized,
+    ) &&
+    !citedMeasures.some((measure) => measure.classification === "Favourable")
+  ) {
+    throw new VarianceCommentaryError("invalid_response");
+  }
+  const claimsNotMaterial =
+    /\b(?:not material|not materiality flagged|immaterial)\b/i.test(value);
+  const claimsMaterial =
+    /\bmaterial(?:ity)? flagged\b|\bmaterial movement\b/i.test(value) &&
+    !claimsNotMaterial;
+  if (
+    claimsNotMaterial &&
+    !citedMeasures.some((measure) => !measure.materiality.flagged)
+  ) {
+    throw new VarianceCommentaryError("invalid_response");
+  }
+  if (claimsMaterial && !citedMeasures.some((measure) => measure.materiality.flagged)) {
+    throw new VarianceCommentaryError("invalid_response");
+  }
+  const lowerText = value.toLowerCase();
+  const availableCategories = new Set(
+    summary.byAnalystCategory.map((item) => item.analystCategory),
+  );
+  const allCategories: AnalystCategory[] = [
+    "New Project",
+    "Cancelled Project",
+    "Timing Difference",
+    "Scope Increase/Decrease",
+    "FAR",
+    "Others",
+  ];
+  for (const category of allCategories) {
+    if (!lowerText.includes(category.toLowerCase())) continue;
+    if (
+      !availableCategories.has(category) ||
+      !evidenceRefs.includes(`category:${category}`)
+    ) {
+      throw new VarianceCommentaryError("invalid_response");
+    }
+  }
+  for (const region of ["Americas", "EMEA", "APAC"] as const) {
+    if (!lowerText.includes(region.toLowerCase())) continue;
+    if (
+      !summary.byRegion.some((item) => item.region === region) ||
+      !evidenceRefs.includes(`region:${region}`)
+    ) {
+      throw new VarianceCommentaryError("invalid_response");
+    }
   }
   return value.trim();
 }
@@ -263,19 +393,53 @@ function parseModelOutput(
     throw new VarianceCommentaryError("invalid_response");
   }
 
-  const expectedKeys = ["executiveSummary", "keyMovementNotes", "observations"];
+  const expectedKeys = [
+    "executiveSummary",
+    "executiveSummaryEvidenceRefs",
+    "keyMovementNotes",
+    "observations",
+  ];
   if (
     Object.keys(parsed).length !== expectedKeys.length ||
     Object.keys(parsed).some((key) => !expectedKeys.includes(key)) ||
     !Array.isArray(parsed.keyMovementNotes) ||
     parsed.keyMovementNotes.length !== movements.length ||
+    !Array.isArray(parsed.executiveSummaryEvidenceRefs) ||
+    parsed.executiveSummaryEvidenceRefs.length < 1 ||
+    parsed.executiveSummaryEvidenceRefs.length > 3 ||
     !Array.isArray(parsed.observations) ||
     parsed.observations.length > 4
   ) {
     throw new VarianceCommentaryError("invalid_response");
   }
 
-  const executiveSummary = validateNarrativeText(parsed.executiveSummary, 480);
+  const allowedEvidenceRefs = new Set([
+    "summary.total",
+    "summary.reconciliation",
+    ...summary.byRegion.map((item) => `region:${item.region}`),
+    ...summary.byBuilding.map(
+      (item) => `building:${item.region}:${item.buildingGroup}`,
+    ),
+    ...summary.byAnalystCategory.map(
+      (item) => `category:${item.analystCategory}`,
+    ),
+  ]);
+  if (
+    parsed.executiveSummaryEvidenceRefs.some(
+      (reference) =>
+        typeof reference !== "string" || !allowedEvidenceRefs.has(reference),
+    )
+  ) {
+    throw new VarianceCommentaryError("invalid_response");
+  }
+  const executiveSummaryEvidenceRefs =
+    parsed.executiveSummaryEvidenceRefs as string[];
+  const executiveSummary = validateNarrativeText(
+    parsed.executiveSummary,
+    480,
+    executiveSummaryEvidenceRefs,
+    summary,
+  );
   if (
     !executiveSummary
       .toLowerCase()
@@ -299,24 +463,18 @@ function parseModelOutput(
     usedMovementRefs.add(rawItem.reference);
     return {
       reference: rawItem.reference,
-      commentary: validateNarrativeText(rawItem.commentary, 220),
+      commentary: validateNarrativeText(
+        rawItem.commentary,
+        220,
+        [rawItem.reference],
+        summary,
+      ),
     };
   });
   if (usedMovementRefs.size !== expectedMovementRefs.size) {
     throw new VarianceCommentaryError("invalid_response");
   }
 
-  const allowedEvidenceRefs = new Set([
-    "summary.total",
-    "summary.reconciliation",
-    ...summary.byRegion.map((item) => `region:${item.region}`),
-    ...summary.byBuilding.map(
-      (item) => `building:${item.region}:${item.buildingGroup}`,
-    ),
-    ...summary.byAnalystCategory.map(
-      (item) => `category:${item.analystCategory}`,
-    ),
-  ]);
   const allowedCategories = new Set(
     summary.byAnalystCategory.map((item) => item.analystCategory),
   );
@@ -336,34 +494,41 @@ function parseModelOutput(
     ) {
       throw new VarianceCommentaryError("invalid_response");
     }
-    const narrative = validateNarrativeText(rawItem.narrative, 240);
+    const evidenceRefs = rawItem.evidenceRefs as string[];
+    const narrative = validateNarrativeText(
+      rawItem.narrative,
+      240,
+      evidenceRefs,
+      summary,
+    );
     if (rawItem.kind === "possible_explanation") {
-      const categoryReference = rawItem.evidenceRefs.some(
-        (reference) =>
-          typeof reference === "string" &&
-          [...allowedCategories].some(
-            (category) => reference === `category:${category}`,
-          ),
-      );
-      const categoryMentioned = [...allowedCategories].some((category) =>
-        narrative.toLowerCase().includes(category.toLowerCase()),
-      );
-      const uncertaintyQualified =
-        /\b(?:may|might|possible|cannot|not established|not confirmed|insufficient)\b/i.test(
-          narrative,
-        );
-      if (!categoryReference || !categoryMentioned || !uncertaintyQualified) {
+      const referencedCategories = evidenceRefs
+        .filter((reference) => reference.startsWith("category:"))
+        .map((reference) => reference.slice("category:".length))
+        .filter((category) => allowedCategories.has(category as AnalystCategory));
+      if (referencedCategories.length !== 1) {
+        throw new VarianceCommentaryError("invalid_response");
+      }
+      const expectedNarrative =
+        `The analyst-supplied ${referencedCategories[0]} label may merit review; ` +
+        "these aggregated figures do not establish an underlying cause.";
+      if (narrative !== expectedNarrative) {
         throw new VarianceCommentaryError("invalid_response");
       }
     }
     return {
-      kind: rawItem.kind,
+      kind: rawItem.kind as GeminiModelOutput["observations"][number]["kind"],
       narrative,
-      evidenceRefs: rawItem.evidenceRefs as string[],
+      evidenceRefs,
     };
   });
 
-  return { executiveSummary, keyMovementNotes, observations };
+  return {
+    executiveSummary,
+    executiveSummaryEvidenceRefs,
+    keyMovementNotes,
+    observations,
+  };
 }
 
 function isTimeoutError(error: unknown): boolean {
@@ -412,12 +577,14 @@ export async function generateVarianceCommentary(
   );
   const response = {
     executiveSummary: narrative.executiveSummary,
+    executiveSummaryEvidenceRefs: narrative.executiveSummaryEvidenceRefs,
     keyMovements: movements.map((item) => ({
       groupType: item.groupType,
       groupLabel: item.groupLabel,
       varianceUsd: item.varianceUsd,
       classification: item.classification,
       materialityFlagged: item.materialityFlagged,
+      evidenceRefs: [item.reference],
       commentary: notesByReference.get(item.reference) ?? "",
     })),
     observations: narrative.observations,

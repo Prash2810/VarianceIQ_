@@ -410,6 +410,30 @@ export const generateVarianceCommentaryBodyTotalMaterialityAbsoluteThresholdUsdM
 export const generateVarianceCommentaryBodyTotalMaterialityRelativeThresholdPercentMin = 0;
 export const generateVarianceCommentaryBodyTotalMaterialityRelativeThresholdPercentMax = 1000000;
 
+export const generateVarianceCommentaryBodyReconciliationQaOutcomesPassMin = 0;
+export const generateVarianceCommentaryBodyReconciliationQaOutcomesPassMax = 100;
+
+export const generateVarianceCommentaryBodyReconciliationQaOutcomesWarningMin = 0;
+export const generateVarianceCommentaryBodyReconciliationQaOutcomesWarningMax = 100;
+
+export const generateVarianceCommentaryBodyReconciliationQaOutcomesFailMin = 0;
+export const generateVarianceCommentaryBodyReconciliationQaOutcomesFailMax = 100;
+
+export const generateVarianceCommentaryBodyReconciliationQaOutcomesUnverifiedMin = 0;
+export const generateVarianceCommentaryBodyReconciliationQaOutcomesUnverifiedMax = 100;
+
+export const generateVarianceCommentaryBodyReconciliationScenarioOutcomesPassMin = 0;
+export const generateVarianceCommentaryBodyReconciliationScenarioOutcomesPassMax = 100;
+
+export const generateVarianceCommentaryBodyReconciliationScenarioOutcomesWarningMin = 0;
+export const generateVarianceCommentaryBodyReconciliationScenarioOutcomesWarningMax = 100;
+
+export const generateVarianceCommentaryBodyReconciliationScenarioOutcomesFailMin = 0;
+export const generateVarianceCommentaryBodyReconciliationScenarioOutcomesFailMax = 100;
+
+export const generateVarianceCommentaryBodyReconciliationScenarioOutcomesUnverifiedMin = 0;
+export const generateVarianceCommentaryBodyReconciliationScenarioOutcomesUnverifiedMax = 100;
+
 export const generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMin = -90071992547409.9;
 export const generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMax = 90071992547409.9;
 export const generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMultipleOf = 0.01;
@@ -451,7 +475,7 @@ export const generateVarianceCommentaryBodyByBuildingItemOneMaterialityRelativeT
 export const generateVarianceCommentaryBodyByBuildingItemTwoBuildingGroupMax = 20;
 
 
-export const generateVarianceCommentaryBodyByBuildingItemTwoBuildingGroupRegExp = new RegExp('^Building group [0-9]{2}$');
+export const generateVarianceCommentaryBodyByBuildingItemTwoBuildingGroupRegExp = new RegExp('^Building group [0-9]{2,3}$');
 export const generateVarianceCommentaryBodyByBuildingMax = 100;
 
 export const generateVarianceCommentaryBodyByAnalystCategoryItemOneCurrentFy2026UsdMin = -90071992547409.9;
@@ -499,7 +523,19 @@ export const GenerateVarianceCommentaryBody = zod.object({
   "status": zod.enum(['PASS', 'WARNING', 'FAIL']),
   "dollarControlStatus": zod.enum(['PASS', 'FAIL']),
   "farStatus": zod.enum(['PASS', 'FAIL']),
-  "percentageStatus": zod.enum(['PASS', 'FAIL', 'WARNING', 'UNVERIFIED'])
+  "percentageStatus": zod.enum(['PASS', 'FAIL', 'WARNING', 'UNVERIFIED']),
+  "qaOutcomes": zod.object({
+  "pass": zod.int().min(generateVarianceCommentaryBodyReconciliationQaOutcomesPassMin).max(generateVarianceCommentaryBodyReconciliationQaOutcomesPassMax),
+  "warning": zod.int().min(generateVarianceCommentaryBodyReconciliationQaOutcomesWarningMin).max(generateVarianceCommentaryBodyReconciliationQaOutcomesWarningMax),
+  "fail": zod.int().min(generateVarianceCommentaryBodyReconciliationQaOutcomesFailMin).max(generateVarianceCommentaryBodyReconciliationQaOutcomesFailMax),
+  "unverified": zod.int().min(generateVarianceCommentaryBodyReconciliationQaOutcomesUnverifiedMin).max(generateVarianceCommentaryBodyReconciliationQaOutcomesUnverifiedMax)
+}),
+  "scenarioOutcomes": zod.object({
+  "pass": zod.int().min(generateVarianceCommentaryBodyReconciliationScenarioOutcomesPassMin).max(generateVarianceCommentaryBodyReconciliationScenarioOutcomesPassMax),
+  "warning": zod.int().min(generateVarianceCommentaryBodyReconciliationScenarioOutcomesWarningMin).max(generateVarianceCommentaryBodyReconciliationScenarioOutcomesWarningMax),
+  "fail": zod.int().min(generateVarianceCommentaryBodyReconciliationScenarioOutcomesFailMin).max(generateVarianceCommentaryBodyReconciliationScenarioOutcomesFailMax),
+  "unverified": zod.int().min(generateVarianceCommentaryBodyReconciliationScenarioOutcomesUnverifiedMin).max(generateVarianceCommentaryBodyReconciliationScenarioOutcomesUnverifiedMax)
+})
 }),
   "byRegion": zod.array(zod.object({
   "currentFy2026Usd": zod.number().min(generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMin).max(generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMax).multipleOf(generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMultipleOf),
@@ -552,12 +588,24 @@ export const GenerateVarianceCommentaryBody = zod.object({
 export const generateVarianceCommentaryResponseExecutiveSummaryMin = 1;
 export const generateVarianceCommentaryResponseExecutiveSummaryMax = 480;
 
+export const generateVarianceCommentaryResponseExecutiveSummaryEvidenceRefsItemMin = 1;
+export const generateVarianceCommentaryResponseExecutiveSummaryEvidenceRefsItemMax = 100;
+
+export const generateVarianceCommentaryResponseExecutiveSummaryEvidenceRefsMin = 1;
+export const generateVarianceCommentaryResponseExecutiveSummaryEvidenceRefsMax = 3;
+
 export const generateVarianceCommentaryResponseKeyMovementsItemGroupLabelMin = 1;
 export const generateVarianceCommentaryResponseKeyMovementsItemGroupLabelMax = 80;
 
 export const generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMin = -90071992547409.9;
 export const generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMax = 90071992547409.9;
 export const generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryResponseKeyMovementsItemEvidenceRefsItemMin = 1;
+export const generateVarianceCommentaryResponseKeyMovementsItemEvidenceRefsItemMax = 100;
+
+export const generateVarianceCommentaryResponseKeyMovementsItemEvidenceRefsMin = 1;
+export const generateVarianceCommentaryResponseKeyMovementsItemEvidenceRefsMax = 3;
 
 export const generateVarianceCommentaryResponseKeyMovementsItemCommentaryMin = 1;
 export const generateVarianceCommentaryResponseKeyMovementsItemCommentaryMax = 220;
@@ -590,12 +638,14 @@ export const generateVarianceCommentaryResponseModelModelVersionMax = 120;
 
 export const GenerateVarianceCommentaryResponse = zod.object({
   "executiveSummary": zod.string().min(generateVarianceCommentaryResponseExecutiveSummaryMin).max(generateVarianceCommentaryResponseExecutiveSummaryMax),
+  "executiveSummaryEvidenceRefs": zod.array(zod.string().min(generateVarianceCommentaryResponseExecutiveSummaryEvidenceRefsItemMin).max(generateVarianceCommentaryResponseExecutiveSummaryEvidenceRefsItemMax)).min(generateVarianceCommentaryResponseExecutiveSummaryEvidenceRefsMin).max(generateVarianceCommentaryResponseExecutiveSummaryEvidenceRefsMax),
   "keyMovements": zod.array(zod.object({
   "groupType": zod.enum(['region', 'building', 'analystCategory']),
   "groupLabel": zod.string().min(generateVarianceCommentaryResponseKeyMovementsItemGroupLabelMin).max(generateVarianceCommentaryResponseKeyMovementsItemGroupLabelMax),
   "varianceUsd": zod.number().min(generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMin).max(generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMax).multipleOf(generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMultipleOf),
   "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
   "materialityFlagged": zod.boolean(),
+  "evidenceRefs": zod.array(zod.string().min(generateVarianceCommentaryResponseKeyMovementsItemEvidenceRefsItemMin).max(generateVarianceCommentaryResponseKeyMovementsItemEvidenceRefsItemMax)).min(generateVarianceCommentaryResponseKeyMovementsItemEvidenceRefsMin).max(generateVarianceCommentaryResponseKeyMovementsItemEvidenceRefsMax),
   "commentary": zod.string().min(generateVarianceCommentaryResponseKeyMovementsItemCommentaryMin).max(generateVarianceCommentaryResponseKeyMovementsItemCommentaryMax)
 })).max(generateVarianceCommentaryResponseKeyMovementsMax),
   "observations": zod.array(zod.object({

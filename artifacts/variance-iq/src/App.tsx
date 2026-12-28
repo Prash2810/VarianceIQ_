@@ -180,7 +180,7 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
           <div className="breadcrumb"><span>FY2026</span><ChevronRight size={14} /><strong>{title}</strong></div>
           <div className="topbar-actions"><span className="demo-label"><span className="demo-dot" />{page === 'upload' ? 'Temporary upload analysis' : uploadedOverview ? 'Uploaded workbook results' : 'Sample workspace'}</span><button className="icon-button" aria-label="Help" onClick={() => setNoticePanel(noticePanel === 'help' ? null : 'help')} data-testid="button-help"><CircleHelp size={18} /></button><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNoticePanel(noticePanel === 'notifications' ? null : 'notifications')} data-testid="button-notifications"><Bell size={18} /><i /></button><div className="topbar-avatar">{role === 'analyst' ? 'MC' : 'JR'}</div></div>
         </header>
-        {noticePanel && <div className="notice-popover" data-testid={`panel-${noticePanel}`}><button className="notice-close" onClick={() => setNoticePanel(null)} aria-label="Close panel" data-testid="button-close-notice"><X size={14} /></button><div className="eyebrow">{noticePanel === 'help' ? 'WORKSPACE GUIDE' : 'ACTIVITY'}</div><strong>{noticePanel === 'help' ? 'VarianceIQ demo workspace' : 'You’re up to date'}</strong><span>{noticePanel === 'help' ? 'Use the region and comparison filters to explore illustrative FY2026 USD figures. The supported workbook upload runs deterministic checks in memory; AI analysis, storage and approvals are not connected.' : 'There are no live notifications in this sample-only workspace.'}</span></div>}
+        {noticePanel && <div className="notice-popover" data-testid={`panel-${noticePanel}`}><button className="notice-close" onClick={() => setNoticePanel(null)} aria-label="Close panel" data-testid="button-close-notice"><X size={14} /></button><div className="eyebrow">{noticePanel === 'help' ? 'WORKSPACE GUIDE' : 'ACTIVITY'}</div><strong>{noticePanel === 'help' ? 'VarianceIQ demo workspace' : 'You’re up to date'}</strong><span>{noticePanel === 'help' ? 'Use the region and comparison filters to explore illustrative FY2026 USD figures. Workbook analysis is deterministic and in memory. Optional AI commentary is available on uploaded results when configured; storage and approvals are not connected.' : 'There are no live notifications in this sample-only workspace.'}</span></div>}
         <div className="content-area">
           <div className="page-heading">
             <div><div className="heading-kicker">{role === 'analyst' ? 'ANALYST WORKSPACE' : 'CONSOLIDATION DESK'} <span>·</span> FY2026</div><h1>{title}</h1><p>{pageDescription(page, role)}</p></div>
@@ -408,7 +408,6 @@ function UploadedAnalystOverview({
         </tr>) : <tr><td colSpan={6}>No uploaded records for {region}.</td></tr>}</tbody>
       </table></div>
     </section>
-    <VarianceCommentaryPanel analysis={result} />
   </div>;
 }
 
@@ -712,7 +711,7 @@ function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisRe
         <div><h3>Scenarios · {scenarioWarnings.length} warnings · {scenarioFailures.length} failures · FAR {reconciliation.farStatus}</h3>{reconciliation.scenarioChecks.map((check) => <div className="upload-check-row" key={check.check}><span className={check.computedStatus === 'PASS' ? 'positive' : check.computedStatus === 'WARNING' || check.computedStatus === 'UNVERIFIED' ? 'status-warning-text' : 'negative'}>{check.computedStatus}</span><div><strong>{check.check}</strong><small>{check.detail}</small></div></div>)}{reconciliation.farChecks.map((check) => <div className="upload-check-row" key={check.projectId}><span className={check.computedStatus === 'PASS' ? 'positive' : 'negative'}>{check.computedStatus}</span><div><strong>{check.projectId} · {check.assetId}</strong><small>{check.detail} · Capex delta {fmtExactUSD(check.capexDifferenceUsd)}; Nov {fmtExactUSD(check.novemberDifferenceUsd)}; Dec {fmtExactUSD(check.decemberDifferenceUsd)}</small></div></div>)}</div>
       </div>
     </details>
-    <div className="boundary-callout"><ShieldCheck size={17} /><div><strong>Calculated from the uploaded workbook · not persisted</strong><span>Financial calculations use the deterministic server calculator. Analyst categories are retained as supplied; no AI, workbook storage, database submission or approval action is involved.</span></div></div>
+    <div className="boundary-callout"><ShieldCheck size={17} /><div><strong>Deterministic analysis · not persisted</strong><span>Financial calculations and workbook controls remain deterministic. Optional AI commentary is a separate draft and cannot change analyst categories, amounts, materiality flags or reconciliation statuses.</span></div></div>
     <VarianceCommentaryPanel analysis={result} />
   </section>;
 }

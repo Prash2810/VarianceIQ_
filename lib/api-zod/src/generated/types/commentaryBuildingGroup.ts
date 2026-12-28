@@ -12,7 +12,7 @@ export type CommentaryBuildingGroup = CommentaryMeasure & {
   region: VarianceRegion;
   /**
      * @maxLength 20
-     * @pattern ^Building group [0-9]{2}$
+     * @pattern ^Building group [0-9]{2,3}$
      */
   buildingGroup: string;
 };
