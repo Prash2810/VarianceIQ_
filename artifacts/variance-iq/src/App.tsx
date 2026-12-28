@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useReducer, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -37,9 +37,25 @@ import {
   type Submission,
   type VarianceComparison,
 } from '@/data/sampleData';
+import {
+  getOverviewComparison,
+  getOverviewDataSource,
+  workbookSessionReducer,
+} from '@/data/workbookSession';
 
 type Role = 'analyst' | 'admin';
 type PageKey = 'overview' | 'upload' | 'analysis' | 'approvals' | 'submissions' | 'regional' | 'exceptions' | 'audit';
+type WorkbookSessionContextValue = {
+  uploadedResult: VarianceWorkbookAnalysisResponse | null;
+  setUploadedResult: (result: VarianceWorkbookAnalysisResponse | null) => void;
+};
+const WorkbookSessionContext = createContext<WorkbookSessionContextValue | null>(null);
+function useWorkbookSession() {
+  const session = useContext(WorkbookSessionContext);
+  if (!session) throw new Error('Workbook session context is unavailable.');
+  return session;
+}
+
 const ROUTES: Record<Role, { key: PageKey; label: string; path: string; icon: typeof LayoutDashboard }[]> = {
   analyst: [
     { key: 'overview', label: 'Overview', path: '/analyst/overview', icon: LayoutDashboard },
@@ -137,11 +153,20 @@ function Sidebar({ role, page, region, onMenu }: { role: Role; page: PageKey; re
 }
 
 function Workspace({ page, role }: { page: PageKey; role: Role }) {
+  const { uploadedResult, setUploadedResult } = useWorkbookSession();
   const [region, setRegion] = useState<Region | 'All regions'>('All regions');
-  const [comparison, setComparison] = useState<VarianceComparison>(COMPARISON_OPTIONS[0]);
+  const initialComparison = role === 'analyst' && uploadedResult
+    ? uploadedResult.comparison
+    : COMPARISON_OPTIONS[0];
+  const [comparison, setComparison] = useState<VarianceComparison>(initialComparison);
   const [mobileNav, setMobileNav] = useState(false);
   const [activeKpi, setActiveKpi] = useState<string | null>(null);
   const [noticePanel, setNoticePanel] = useState<'help' | 'notifications' | null>(null);
+  const uploadedOverview = page === 'overview' &&
+    getOverviewDataSource(role, uploadedResult) === 'uploaded';
+  const displayedComparison = uploadedOverview
+    ? getOverviewComparison(role, uploadedResult, comparison)
+    : comparison;
   const activeLink = ROUTES[role].find((item) => item.key === page);
   const title = activeLink?.label ?? 'Overview';
   return (
@@ -152,22 +177,22 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation" data-testid="button-toggle-menu">{mobileNav ? <X size={20} /> : <Menu size={20} />}</button>
           <div className="breadcrumb"><span>FY2026</span><ChevronRight size={14} /><strong>{title}</strong></div>
-          <div className="topbar-actions"><span className="demo-label"><span className="demo-dot" />{page === 'upload' ? 'Temporary upload analysis' : 'Sample workspace'}</span><button className="icon-button" aria-label="Help" onClick={() => setNoticePanel(noticePanel === 'help' ? null : 'help')} data-testid="button-help"><CircleHelp size={18} /></button><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNoticePanel(noticePanel === 'notifications' ? null : 'notifications')} data-testid="button-notifications"><Bell size={18} /><i /></button><div className="topbar-avatar">{role === 'analyst' ? 'MC' : 'JR'}</div></div>
+          <div className="topbar-actions"><span className="demo-label"><span className="demo-dot" />{page === 'upload' ? 'Temporary upload analysis' : uploadedOverview ? 'Uploaded workbook results' : 'Sample workspace'}</span><button className="icon-button" aria-label="Help" onClick={() => setNoticePanel(noticePanel === 'help' ? null : 'help')} data-testid="button-help"><CircleHelp size={18} /></button><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNoticePanel(noticePanel === 'notifications' ? null : 'notifications')} data-testid="button-notifications"><Bell size={18} /><i /></button><div className="topbar-avatar">{role === 'analyst' ? 'MC' : 'JR'}</div></div>
         </header>
         {noticePanel && <div className="notice-popover" data-testid={`panel-${noticePanel}`}><button className="notice-close" onClick={() => setNoticePanel(null)} aria-label="Close panel" data-testid="button-close-notice"><X size={14} /></button><div className="eyebrow">{noticePanel === 'help' ? 'WORKSPACE GUIDE' : 'ACTIVITY'}</div><strong>{noticePanel === 'help' ? 'VarianceIQ demo workspace' : 'You’re up to date'}</strong><span>{noticePanel === 'help' ? 'Use the region and comparison filters to explore illustrative FY2026 USD figures. The supported workbook upload runs deterministic checks in memory; AI analysis, storage and approvals are not connected.' : 'There are no live notifications in this sample-only workspace.'}</span></div>}
         <div className="content-area">
           <div className="page-heading">
             <div><div className="heading-kicker">{role === 'analyst' ? 'ANALYST WORKSPACE' : 'CONSOLIDATION DESK'} <span>·</span> FY2026</div><h1>{title}</h1><p>{pageDescription(page, role)}</p></div>
-            <div className="page-heading-meta"><span className="updated-label"><Clock3 size={13} /> Updated {FY2026_DEMO_REPORTING_DATE}</span><span className="illustrative-tag">{page === 'upload' ? 'UPLOAD WORKBENCH · NOT PERSISTED' : 'ILLUSTRATIVE SAMPLE DATA'}</span></div>
+            <div className="page-heading-meta"><span className="updated-label"><Clock3 size={13} /> Updated {FY2026_DEMO_REPORTING_DATE}</span><span className="illustrative-tag">{page === 'upload' ? 'UPLOAD WORKBENCH · NOT PERSISTED' : uploadedOverview ? 'UPLOADED WORKBOOK · SESSION ONLY' : 'ILLUSTRATIVE SAMPLE DATA'}</span></div>
           </div>
           <div className="global-filters">
             <div className="filter-group"><label htmlFor="region-filter"><Filter size={14} /> REGION</label><select id="region-filter" value={region} onChange={(event) => setRegion(event.target.value as Region | 'All regions')} data-testid="select-region-filter"><option>All regions</option><option>Americas</option><option>EMEA</option><option>APAC</option></select></div>
             <div className="filter-separator" />
-            <div className="filter-group comparison-filter"><label htmlFor="comparison-filter">COMPARE</label><select id="comparison-filter" value={comparison} onChange={(event) => setComparison(event.target.value as VarianceComparison)} data-testid="select-comparison"><option>{COMPARISON_OPTIONS[0]}</option><option>{COMPARISON_OPTIONS[1]}</option></select></div>
+            <div className="filter-group comparison-filter"><label htmlFor="comparison-filter">COMPARE</label><select id="comparison-filter" value={displayedComparison} disabled={uploadedOverview} title={uploadedOverview ? 'This workbook was analyzed using the selected comparison. Choose another comparison on Upload Workbook and analyze again.' : undefined} onChange={(event) => setComparison(event.target.value as VarianceComparison)} data-testid="select-comparison"><option>{COMPARISON_OPTIONS[0]}</option><option>{COMPARISON_OPTIONS[1]}</option></select></div>
             <div className="filter-context"><span className="filter-context-dot" /> Currency <strong>USD</strong><span className="filter-context-divider" /> Period <strong>FY2026</strong></div>
           </div>
-          <PageContent page={page} role={role} region={region} comparison={comparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} setComparison={setComparison} />
-          <footer className="workspace-footer"><span>VarianceIQ <i>·</i> FY2026 depreciation analysis</span><span>{page === 'upload' ? 'Uploaded workbook results are temporary' : 'Illustrative sample data only'} <i>·</i> USD</span></footer>
+          <PageContent page={page} role={role} region={region} comparison={displayedComparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} setComparison={setComparison} uploadedResult={uploadedResult} setUploadedResult={setUploadedResult} />
+          <footer className="workspace-footer"><span>VarianceIQ <i>·</i> FY2026 depreciation analysis</span><span>{page === 'upload' || uploadedOverview ? 'Uploaded workbook results are temporary' : 'Illustrative sample data only'} <i>·</i> USD</span></footer>
         </div>
       </main>
     </div>
@@ -188,20 +213,22 @@ function pageDescription(page: PageKey, role: Role) {
   return descriptions[page];
 }
 
-function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, setRegion, setComparison }: {
+function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, setRegion, setComparison, uploadedResult, setUploadedResult }: {
   page: PageKey; role: Role; region: Region | 'All regions'; comparison: VarianceComparison;
   activeKpi: string | null; setActiveKpi: (key: string | null) => void;
   setRegion: (region: Region | 'All regions') => void;
   setComparison: (comparison: VarianceComparison) => void;
+  uploadedResult: VarianceWorkbookAnalysisResponse | null;
+  setUploadedResult: (result: VarianceWorkbookAnalysisResponse | null) => void;
 }) {
-  if (page === 'upload') return <UploadPage comparison={comparison} setComparison={setComparison} />;
+  if (page === 'upload') return <UploadPage comparison={comparison} setComparison={setComparison} result={uploadedResult} setUploadedResult={setUploadedResult} />;
   if (page === 'approvals') return <ApprovalsPage region={region} />;
   if (page === 'submissions') return <SubmissionsPage region={region} />;
   if (page === 'regional') return <RegionalPage region={region} comparison={comparison} onSelect={setRegion} />;
   if (page === 'exceptions') return <ExceptionsPage region={region} />;
   if (page === 'audit') return <AuditPage />;
   if (page === 'analysis') return <AnalysisPage region={region} comparison={comparison} onSelect={setRegion} />;
-  return <OverviewPage role={role} region={region} comparison={comparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} onRegionSelect={setRegion} />;
+  return <OverviewPage role={role} region={region} comparison={comparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} onRegionSelect={setRegion} uploadedResult={uploadedResult} onReturnToSample={() => setUploadedResult(null)} />;
 }
 
 function KpiCard({ label, value, detail, trend, tone, active, onClick, id }: { label: string; value: string; detail: string; trend?: string; tone?: string; active?: boolean; onClick: () => void; id: string }) {
@@ -214,7 +241,25 @@ function KpiCard({ label, value, detail, trend, tone, active, onClick, id }: { l
   );
 }
 
-function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onRegionSelect }: { role: Role; region: Region | 'All regions'; comparison: VarianceComparison; activeKpi: string | null; setActiveKpi: (key: string | null) => void; onRegionSelect: (region: Region | 'All regions') => void }) {
+function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onRegionSelect, uploadedResult, onReturnToSample }: {
+  role: Role;
+  region: Region | 'All regions';
+  comparison: VarianceComparison;
+  activeKpi: string | null;
+  setActiveKpi: (key: string | null) => void;
+  onRegionSelect: (region: Region | 'All regions') => void;
+  uploadedResult: VarianceWorkbookAnalysisResponse | null;
+  onReturnToSample: () => void;
+}) {
+  if (getOverviewDataSource(role, uploadedResult) === 'uploaded' && uploadedResult) {
+    return <UploadedAnalystOverview
+      region={region}
+      result={uploadedResult}
+      activeKpi={activeKpi}
+      setActiveKpi={setActiveKpi}
+      onReturnToSample={onReturnToSample}
+    />;
+  }
   const visibleSubs = filteredByRegion(submissions, region);
   const exceptions = getExceptionCount(region);
   const ready = visibleSubs.filter((s) => s.status === 'Ready for review').length;
@@ -246,6 +291,122 @@ function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onReg
       <VarianceBridge />
     </div>
     <div className="sample-notice"><ShieldCheck size={16} /><span><strong>Sample data, clearly marked.</strong> Figures, entities and activity in this demonstration are illustrative and do not represent actual company records.</span></div>
+  </div>;
+}
+
+function UploadedAnalystOverview({
+  region,
+  result,
+  activeKpi,
+  setActiveKpi,
+  onReturnToSample,
+}: {
+  region: Region | 'All regions';
+  result: VarianceWorkbookAnalysisResponse;
+  activeKpi: string | null;
+  setActiveKpi: (key: string | null) => void;
+  onReturnToSample: () => void;
+}) {
+  const analysis = result.analysis;
+  const summary = region === 'All regions'
+    ? analysis.total
+    : analysis.byRegion.find((item) => item.region === region) ?? null;
+  const visibleRegions = analysis.byRegion.filter(
+    (item) => region === 'All regions' || item.region === region,
+  );
+  const visibleBuildings = analysis.byBuilding.filter(
+    (item) => region === 'All regions' || item.region === region,
+  );
+  const visibleProjects = analysis.byProject.filter(
+    (item) => region === 'All regions' || item.region === region,
+  );
+  const materialityLabel = summary
+    ? summary.materiality.flagged ? 'Flagged' : 'Not flagged'
+    : 'Unavailable';
+  const cards = [
+    {
+      id: 'forecast',
+      label: 'Current forecast',
+      value: summary ? fmtExactUSD(summary.currentFy2026Usd) : '—',
+      detail: `${region} · FY2026 · USD`,
+    },
+    {
+      id: 'comparison',
+      label: 'Selected comparison',
+      value: summary ? fmtExactUSD(summary.comparisonFy2026Usd) : '—',
+      detail: result.comparison,
+    },
+    {
+      id: 'variance',
+      label: 'Variance to baseline',
+      value: summary ? fmtVarianceUSD(summary.varianceUsd) : '—',
+      detail: `${summary?.classification ?? 'No regional data'} · ${materialityLabel.toLowerCase()}`,
+    },
+    {
+      id: 'records',
+      label: 'Analysis records',
+      value: `${visibleProjects.length}`,
+      detail: `${region} · temporary workbook result`,
+    },
+  ];
+  const visibleTitle = activeKpi
+    ? cards.find((card) => card.id === activeKpi)?.label
+    : null;
+
+  return <div className="page-stack fade-in" data-testid="uploaded-analyst-overview">
+    <section className="uploaded-overview-banner" data-testid="uploaded-overview-banner">
+      <div>
+        <div className="eyebrow">UPLOADED WORKBOOK RESULTS · SESSION ONLY</div>
+        <strong>Analyst Overview is using this workbook</strong>
+        <span>{result.comparison} · Results remain in memory for this browser session and are not saved. Refreshing returns to illustrative sample data.</span>
+      </div>
+      <div className="uploaded-overview-actions">
+        <Link href="/analyst/upload" className="button-outline" data-testid="link-analyze-another-comparison">Analyze another comparison</Link>
+        <button className="button-outline" onClick={onReturnToSample} data-testid="button-return-to-sample-data">Return to sample data</button>
+      </div>
+    </section>
+
+    <div className="kpi-grid">{cards.map((card) => <KpiCard
+      key={card.id}
+      {...card}
+      active={activeKpi === card.id}
+      onClick={() => setActiveKpi(activeKpi === card.id ? null : card.id)}
+    />)}</div>
+    {visibleTitle && <div className="active-kpi-context" data-testid="status-kpi-filter"><span><Search size={14} /> View focus: <strong>{visibleTitle}</strong></span><button onClick={() => setActiveKpi(null)} data-testid="button-clear-kpi-filter">Clear focus <X size={13} /></button></div>}
+
+    <div className="dashboard-grid uploaded-overview-grid">
+      <section className="panel chart-panel uploaded-trend-unavailable" data-testid="chart-depreciation-trend">
+        <div className="panel-heading"><div><div className="eyebrow">MONTHLY TREND · FY2026</div><h2>Depreciation trend</h2></div><span className="unit-label">Unavailable</span></div>
+        <div className="uploaded-trend-message"><Activity size={18} /><div><strong>Monthly trend unavailable</strong><span>The analysis response contains FY2026 totals, not monthly result series. No trend values are fabricated.</span></div></div>
+      </section>
+      <section className="panel table-panel uploaded-summary-panel">
+        <div className="panel-heading"><div><div className="eyebrow">UPLOADED WORKBOOK · {result.fiscalYear}</div><h2>Variance by region</h2></div><span className="unit-label">{result.comparison}</span></div>
+        <div className="table-scroll scrollbar-thin"><table className="data-table uploaded-overview-table">
+          <thead><tr><th>REGION</th><th>CURRENT</th><th>COMPARISON</th><th>VARIANCE</th></tr></thead>
+          <tbody>{visibleRegions.length ? visibleRegions.map((item) => <tr key={item.region}>
+            <td><span className="region-pill">{item.region}</span></td>
+            <td className="mono">{fmtExactUSD(item.currentFy2026Usd)}</td>
+            <td className="mono">{fmtExactUSD(item.comparisonFy2026Usd)}</td>
+            <td className={`mono ${item.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(item.varianceUsd)}</td>
+          </tr>) : <tr><td colSpan={4}>No uploaded records for {region}.</td></tr>}</tbody>
+        </table></div>
+      </section>
+    </div>
+
+    <section className="panel table-panel">
+      <div className="panel-heading"><div><div className="eyebrow">UPLOADED WORKBOOK · BUILDING DETAIL</div><h2>Variance by building</h2></div><span className="unit-label">USD · FY2026</span></div>
+      <div className="table-scroll scrollbar-thin"><table className="data-table uploaded-overview-table" data-testid="table-uploaded-buildings">
+        <thead><tr><th>REGION</th><th>BUILDING</th><th>CURRENT</th><th>COMPARISON</th><th>VARIANCE</th><th>CLASSIFICATION</th></tr></thead>
+        <tbody>{visibleBuildings.length ? visibleBuildings.map((item) => <tr key={`${item.region}-${item.building}`}>
+          <td><span className="region-pill">{item.region}</span></td>
+          <td><strong className="entity-name">{item.building}</strong></td>
+          <td className="mono">{fmtExactUSD(item.currentFy2026Usd)}</td>
+          <td className="mono">{fmtExactUSD(item.comparisonFy2026Usd)}</td>
+          <td className={`mono ${item.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(item.varianceUsd)}</td>
+          <td>{item.classification}</td>
+        </tr>) : <tr><td colSpan={6}>No uploaded records for {region}.</td></tr>}</tbody>
+      </table></div>
+    </section>
   </div>;
 }
 
@@ -290,16 +451,17 @@ function AnalysisPage({ region, comparison, onSelect }: { region: Region | 'All 
   </div>;
 }
 
-function UploadPage({ comparison, setComparison }: {
+function UploadPage({ comparison, setComparison, result, setUploadedResult }: {
   comparison: VarianceComparison;
   setComparison: (comparison: VarianceComparison) => void;
+  result: VarianceWorkbookAnalysisResponse | null;
+  setUploadedResult: (result: VarianceWorkbookAnalysisResponse | null) => void;
 }) {
   const form = useForm<UploadFormValues>({
     resolver: zodResolver(uploadFormSchema),
     defaultValues: { comparison },
   });
   const selectedFile = form.watch('workbook');
-  const [result, setResult] = useState<VarianceWorkbookAnalysisResponse | null>(null);
   const [serverIssues, setServerIssues] = useState<NonNullable<VarianceWorkbookUploadError['issues']>>([]);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -320,7 +482,7 @@ function UploadPage({ comparison, setComparison }: {
   }, [comparison, form.setValue]);
 
   const onSubmit = (values: UploadFormValues) => {
-    setResult(null);
+    setUploadedResult(null);
     setServerIssues([]);
     setRequestError(null);
     setUploadProgress(0);
@@ -329,7 +491,7 @@ function UploadPage({ comparison, setComparison }: {
       { data: { file: values.workbook, comparison: values.comparison } },
       {
         onSuccess: (response) => {
-          setResult(response);
+          setUploadedResult(response);
           setUploadProgress(100);
           setUploadStage('complete');
         },
@@ -365,7 +527,7 @@ function UploadPage({ comparison, setComparison }: {
                     onBlur={field.onBlur}
                     onChange={(event) => {
                       field.onChange(event.target.files?.[0]);
-                      setResult(null);
+                      setUploadedResult(null);
                       setServerIssues([]);
                       setRequestError(null);
                     }}
@@ -387,7 +549,7 @@ function UploadPage({ comparison, setComparison }: {
                       const nextComparison = event.target.value as VarianceComparison;
                       field.onChange(nextComparison);
                       setComparison(nextComparison);
-                      setResult(null);
+                      setUploadedResult(null);
                     }}
                     data-testid="select-upload-comparison"
                   >
@@ -432,13 +594,45 @@ function UploadPage({ comparison, setComparison }: {
 function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisResponse }) {
   const total = result.analysis.total;
   const reconciliation = result.reconciliation;
+  const qaWarnings = reconciliation.qaChecks.filter(
+    (check) => check.computedStatus === 'WARNING' && check.reportedStatus.toUpperCase() === 'PASS',
+  );
   const qaFailures = reconciliation.qaChecks.filter(
-    (check) => check.computedStatus !== 'PASS' || check.reportedStatus.toUpperCase() !== 'PASS',
+    (check) => check.computedStatus === 'FAIL' || check.reportedStatus.toUpperCase() !== 'PASS',
+  );
+  const scenarioWarnings = reconciliation.scenarioChecks.filter(
+    (check) => check.computedStatus === 'WARNING' || check.computedStatus === 'UNVERIFIED',
   );
   const scenarioFailures = reconciliation.scenarioChecks.filter(
-    (check) => check.computedStatus !== 'PASS' || check.reportedStatus.toUpperCase() !== 'PASS',
+    (check) => check.computedStatus === 'FAIL' || check.reportedStatus.toUpperCase() !== 'PASS',
   );
   const farFailures = reconciliation.farChecks.filter((check) => check.computedStatus !== 'PASS' || check.reportedStatus.toUpperCase() !== 'PASS');
+  const farPasses = reconciliation.farChecks.length - farFailures.length;
+  const failedBuildings = reconciliation.byBuilding.filter((building) => building.status !== 'PASS');
+  const aggregateDollarPasses = Object.values(reconciliation.differences).filter(
+    (difference) => Math.abs(difference) <= 0.01,
+  ).length;
+  const allWarnings = [...qaWarnings, ...scenarioWarnings];
+  const warningCount = allWarnings.length;
+  const hardFailures = [
+    ...(reconciliation.dollarControlStatus === 'FAIL'
+      ? ['Source schedule totals do not match Control_Summary dollar controls.']
+      : []),
+    ...failedBuildings.map((building) => `${building.region} · ${building.building}: one or more dollar control differences exceed $0.01.`),
+    ...qaFailures.map((check) => `${check.check}: ${check.detail}`),
+    ...scenarioFailures.map((check) => `${check.check}: ${check.detail}`),
+    ...farFailures.map((check) => `FAR ${check.projectId}: ${check.detail}`),
+  ];
+  const reconciliationTone = reconciliation.status === 'FAIL'
+    ? 'reconciliation-fail'
+    : reconciliation.status === 'WARNING'
+      ? 'reconciliation-warning'
+      : 'reconciliation-pass';
+  const reconciliationLabel = reconciliation.status === 'FAIL'
+    ? 'Hard reconciliation failure'
+    : reconciliation.status === 'WARNING'
+      ? 'Dollar controls passed with workbook warnings'
+      : 'Workbook controls passed';
   const absoluteMateriality = total.materiality.absoluteFlag ? 'flagged' : 'not flagged';
   const relativeMateriality = total.materiality.relativeFlag === null
     ? 'not defined for zero comparison'
@@ -456,16 +650,30 @@ function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisRe
       <div className="upload-result-kpi"><span>Variance</span><strong className={`mono ${total.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(total.varianceUsd)}</strong><small>{total.classification} · expense convention</small></div>
       <div className="upload-result-kpi"><span>Materiality</span><strong className={total.materiality.flagged ? 'materiality-hit' : ''}>{total.materiality.flagged ? 'Flagged' : 'Not flagged'}</strong><small>Absolute ${total.materiality.absoluteThresholdUsd.toLocaleString()}: {absoluteMateriality} · Relative {total.materiality.relativeThresholdPercent}%: {relativeMateriality}</small></div>
     </div>
-    <div className={`upload-reconciliation-banner ${reconciliation.status === 'PASS' ? 'reconciliation-pass' : 'reconciliation-fail'}`} role="status" data-testid="upload-reconciliation-status">
-      <div><strong>Workbook reconciliation: {reconciliation.status}</strong><span>{reconciliation.status === 'PASS' ? 'Source schedules and workbook controls reconcile.' : 'The calculated source totals are available, but one or more workbook QA/control checks did not pass.'}</span></div>
-      <span className="status-badge"><i />{reconciliation.byBuilding.filter((building) => building.status === 'PASS').length}/{reconciliation.byBuilding.length} buildings match Control_Summary</span>
+    <div className={`upload-reconciliation-banner ${reconciliationTone}`} role={reconciliation.status === 'FAIL' ? 'alert' : 'status'} data-testid="upload-reconciliation-status">
+      <div><strong>{reconciliationLabel}</strong><span>{reconciliation.status === 'FAIL' ? `${hardFailures.length} hard check${hardFailures.length === 1 ? '' : 's'} require attention. Dollar control, QA note, scenario and FAR outcomes are listed separately below.` : reconciliation.status === 'WARNING' ? 'Deterministic dollar controls and FAR checks are shown separately from workbook note warnings and unverified percentage fields.' : 'All deterministic dollar controls and workbook checks passed.'}</span></div>
+      <span className="status-badge"><i />Dollar controls {reconciliation.dollarControlStatus} · {reconciliation.byBuilding.filter((building) => building.status === 'PASS').length}/{reconciliation.byBuilding.length} buildings</span>
     </div>
+    <div className="upload-status-summary" aria-label="Workbook status summary" data-testid="upload-status-summary">
+      <div className={`upload-status-card ${reconciliation.dollarControlStatus === 'PASS' ? 'status-card-pass' : 'status-card-fail'}`}><span>{reconciliation.dollarControlStatus} · {aggregateDollarPasses}/5 aggregate</span><strong>Dollar controls · {reconciliation.byBuilding.length - failedBuildings.length}/{reconciliation.byBuilding.length} buildings</strong><small>All five dollar totals and variances are checked independently from workbook note text.</small></div>
+      <div className={`upload-status-card ${reconciliation.farStatus === 'PASS' ? 'status-card-pass' : 'status-card-fail'}`}><span>{reconciliation.farStatus} · {farPasses}/{reconciliation.farChecks.length}</span><strong>FAR reconciliations</strong><small>Capitalized capex, useful lives, and November–December depreciation checks.</small></div>
+      <div className="upload-status-card status-card-warning"><span>WARNING · {warningCount}</span><strong>{qaWarnings.length} QA note warning{qaWarnings.length === 1 ? '' : 's'}{scenarioWarnings.length ? ` · ${scenarioWarnings.length} scenario warning${scenarioWarnings.length === 1 ? '' : 's'}` : ''}</strong><small>Literal QA note text is not treated as a deterministic dollar control.</small></div>
+      <div className="upload-status-card status-card-unverified"><span>{reconciliation.percentageStatus} · 2 fields</span><strong>Control_Summary columns I and K</strong><small>{reconciliation.percentageDetail}</small></div>
+      {hardFailures.length > 0 && <div className="upload-status-card status-card-fail"><span>FAIL · {hardFailures.length}</span><strong>Hard control or workbook check failures</strong><small>Review the listed failures and dollar differences.</small></div>}
+    </div>
+    {allWarnings.length > 0 && <section className="upload-status-detail upload-warning-detail" data-testid="upload-qa-note-warnings">
+      <h3>Workbook warnings · {warningCount}</h3>
+      <ul>{allWarnings.map((check) => <li key={check.check}><strong>{check.check}</strong><span>{check.detail}</span></li>)}</ul>
+    </section>}
+    {hardFailures.length > 0 && <section className="upload-status-detail upload-hard-failure-detail" role="alert" data-testid="upload-hard-failures">
+      <h3>Hard failures · {hardFailures.length}</h3>
+      <ul>{hardFailures.map((failure) => <li key={failure}>{failure}</li>)}</ul>
+    </section>}
     <div className="upload-validation-summary">
       <div><strong>{result.validation.validatedSheetCount} sheets validated</strong><span>{result.validation.sourceRowsCurrent} current · {result.validation.sourceRowsPrior} prior · {result.validation.sourceRowsBudget} budget source rows</span></div>
       <div><strong>{result.validation.analysisRecords} analysis records</strong><span>{result.validation.farAssetsMerged} linked FAR assets merged · {result.validation.unlinkedAs1AssetsClassifiedFar} unlinked AS1 assets classed as FAR from the workbook's source definition</span></div>
       <div className="category-counts"><strong>Analyst category counts</strong><span>{Object.entries(result.validation.categoryCounts).map(([category, count]) => `${category}: ${count}`).join(' · ')}</span></div>
     </div>
-    {result.validation.warnings.length > 0 && <div className="upload-warning-list" data-testid="upload-validation-warnings"><strong>Workbook validation notes</strong><ul>{result.validation.warnings.map((warning, index) => <li key={`${warning}-${index}`}>{warning}</li>)}</ul></div>}
     <div className="uploaded-result-grid">
       <section className="panel table-panel">
         <div className="panel-heading"><div><div className="eyebrow">CONSOLIDATED CONTROL TOTALS</div><h2>Source schedules vs Control_Summary</h2></div><span className="unit-label">USD · FY2026</span></div>
@@ -496,10 +704,10 @@ function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisRe
       </tbody></table></div>
     </section>
     <details className="panel upload-control-details">
-      <summary>Workbook QA, scenario checks and FAR reconciliation</summary>
+      <summary>Detailed QA, scenario and FAR checks</summary>
       <div className="upload-check-columns">
-        <div><h3>QA checks {qaFailures.length ? `· ${qaFailures.length} need attention` : '· all pass'}</h3>{reconciliation.qaChecks.map((check) => <div className="upload-check-row" key={check.check}><span className={check.computedStatus === 'PASS' ? 'positive' : 'negative'}>{check.computedStatus}</span><div><strong>{check.check}</strong><small>{check.detail}</small></div></div>)}</div>
-        <div><h3>Scenario and FAR checks {scenarioFailures.length + farFailures.length ? `· ${scenarioFailures.length + farFailures.length} need attention` : '· all pass'}</h3>{reconciliation.scenarioChecks.map((check) => <div className="upload-check-row" key={check.check}><span className={check.computedStatus === 'PASS' ? 'positive' : 'negative'}>{check.computedStatus}</span><div><strong>{check.check}</strong><small>{check.detail}</small></div></div>)}{reconciliation.farChecks.map((check) => <div className="upload-check-row" key={check.projectId}><span className={check.computedStatus === 'PASS' ? 'positive' : 'negative'}>{check.computedStatus}</span><div><strong>{check.projectId} · {check.assetId}</strong><small>{check.detail} · Capex delta {fmtExactUSD(check.capexDifferenceUsd)}; Nov {fmtExactUSD(check.novemberDifferenceUsd)}; Dec {fmtExactUSD(check.decemberDifferenceUsd)}</small></div></div>)}</div>
+        <div><h3>QA checks · {qaWarnings.length} warnings · {qaFailures.length} failures</h3>{reconciliation.qaChecks.map((check) => <div className="upload-check-row" key={check.check}><span className={check.computedStatus === 'PASS' ? 'positive' : check.computedStatus === 'WARNING' || check.computedStatus === 'UNVERIFIED' ? 'status-warning-text' : 'negative'}>{check.computedStatus}</span><div><strong>{check.check}</strong><small>{check.detail}</small></div></div>)}</div>
+        <div><h3>Scenarios · {scenarioWarnings.length} warnings · {scenarioFailures.length} failures · FAR {reconciliation.farStatus}</h3>{reconciliation.scenarioChecks.map((check) => <div className="upload-check-row" key={check.check}><span className={check.computedStatus === 'PASS' ? 'positive' : check.computedStatus === 'WARNING' || check.computedStatus === 'UNVERIFIED' ? 'status-warning-text' : 'negative'}>{check.computedStatus}</span><div><strong>{check.check}</strong><small>{check.detail}</small></div></div>)}{reconciliation.farChecks.map((check) => <div className="upload-check-row" key={check.projectId}><span className={check.computedStatus === 'PASS' ? 'positive' : 'negative'}>{check.computedStatus}</span><div><strong>{check.projectId} · {check.assetId}</strong><small>{check.detail} · Capex delta {fmtExactUSD(check.capexDifferenceUsd)}; Nov {fmtExactUSD(check.novemberDifferenceUsd)}; Dec {fmtExactUSD(check.decemberDifferenceUsd)}</small></div></div>)}</div>
       </div>
     </details>
     <div className="boundary-callout"><ShieldCheck size={17} /><div><strong>Calculated from the uploaded workbook · not persisted</strong><span>Financial calculations use the deterministic server calculator. Analyst categories are retained as supplied; no AI, workbook storage, database submission or approval action is involved.</span></div></div>
@@ -580,22 +788,30 @@ function AuditPage() {
 
 function AppRoutes() {
   const [location] = useLocation();
+  const [uploadedResult, dispatchWorkbookSession] = useReducer(workbookSessionReducer, null);
+  const setUploadedResult = (result: VarianceWorkbookAnalysisResponse | null) => {
+    dispatchWorkbookSession(result
+      ? { type: 'analysis-succeeded', result }
+      : { type: 'return-to-sample-data' });
+  };
   return (
-    <ErrorBoundary resetKey={location}>
-      <Switch>
-        <Route path="/" component={RoleSelection} />
-        <Route path="/analyst/overview"><Workspace page="overview" role="analyst" /></Route>
-        <Route path="/analyst/upload"><Workspace page="upload" role="analyst" /></Route>
-        <Route path="/analyst/analysis"><Workspace page="analysis" role="analyst" /></Route>
-        <Route path="/analyst/approvals"><Workspace page="approvals" role="analyst" /></Route>
-        <Route path="/admin/overview"><Workspace page="overview" role="admin" /></Route>
-        <Route path="/admin/submissions"><Workspace page="submissions" role="admin" /></Route>
-        <Route path="/admin/regional"><Workspace page="regional" role="admin" /></Route>
-        <Route path="/admin/exceptions"><Workspace page="exceptions" role="admin" /></Route>
-        <Route path="/admin/audit"><Workspace page="audit" role="admin" /></Route>
-        <Route component={NotFound} />
-      </Switch>
-    </ErrorBoundary>
+    <WorkbookSessionContext.Provider value={{ uploadedResult, setUploadedResult }}>
+      <ErrorBoundary resetKey={location}>
+        <Switch>
+          <Route path="/" component={RoleSelection} />
+          <Route path="/analyst/overview"><Workspace page="overview" role="analyst" /></Route>
+          <Route path="/analyst/upload"><Workspace page="upload" role="analyst" /></Route>
+          <Route path="/analyst/analysis"><Workspace page="analysis" role="analyst" /></Route>
+          <Route path="/analyst/approvals"><Workspace page="approvals" role="analyst" /></Route>
+          <Route path="/admin/overview"><Workspace page="overview" role="admin" /></Route>
+          <Route path="/admin/submissions"><Workspace page="submissions" role="admin" /></Route>
+          <Route path="/admin/regional"><Workspace page="regional" role="admin" /></Route>
+          <Route path="/admin/exceptions"><Workspace page="exceptions" role="admin" /></Route>
+          <Route path="/admin/audit"><Workspace page="audit" role="admin" /></Route>
+          <Route component={NotFound} />
+        </Switch>
+      </ErrorBoundary>
+    </WorkbookSessionContext.Provider>
   );
 }
 

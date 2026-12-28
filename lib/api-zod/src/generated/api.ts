@@ -297,7 +297,11 @@ export const AnalyzeVarianceWorkbookResponse = zod.object({
   "warnings": zod.array(zod.string())
 }),
   "reconciliation": zod.object({
-  "status": zod.enum(['PASS', 'FAIL']),
+  "status": zod.enum(['PASS', 'WARNING', 'FAIL']),
+  "dollarControlStatus": zod.enum(['PASS', 'FAIL']),
+  "farStatus": zod.enum(['PASS', 'FAIL']),
+  "percentageStatus": zod.enum(['PASS', 'FAIL', 'WARNING', 'UNVERIFIED']),
+  "percentageDetail": zod.string(),
   "sourceTotals": zod.object({
   "currentFy2026Usd": zod.number(),
   "priorFy2026Usd": zod.number(),

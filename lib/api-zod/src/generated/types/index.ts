@@ -39,6 +39,7 @@ export * from './workbookBuildingReconciliation';
 export * from './workbookCategoryCount';
 export * from './workbookCheckStatus';
 export * from './workbookControlCheck';
+export * from './workbookControlStatus';
 export * from './workbookFarCheck';
 export * from './workbookFarCheckSource';
 export * from './workbookPeriodTotals';

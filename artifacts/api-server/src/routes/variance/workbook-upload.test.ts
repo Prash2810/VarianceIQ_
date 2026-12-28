@@ -63,6 +63,10 @@ interface UploadResponse {
   };
   reconciliation?: {
     status: string;
+    dollarControlStatus: string;
+    farStatus: string;
+    percentageStatus: string;
+    percentageDetail: string;
     sourceTotals: {
       currentFy2026Usd: number;
       priorFy2026Usd: number;
@@ -87,6 +91,7 @@ interface UploadResponse {
       reportedStatus: string;
       computedStatus: string;
       detail: string;
+      differenceUsd?: number | null;
     }>;
     scenarioChecks: Array<{
       check: string;
@@ -309,13 +314,21 @@ test("analyzes the exact v3 workbook against the prior-month forecast", async ()
         ),
     ),
   );
-  assert.equal(body.reconciliation?.status, "FAIL");
+  assert.equal(body.reconciliation?.status, "WARNING");
+  assert.equal(body.reconciliation?.dollarControlStatus, "PASS");
+  assert.equal(body.reconciliation?.farStatus, "PASS");
+  assert.equal(body.reconciliation?.percentageStatus, "UNVERIFIED");
+  assert.match(body.reconciliation?.percentageDetail ?? "", /columns I .* and K .* finite numbers only/);
   assert.ok(
     body.reconciliation?.qaChecks.some(
       (check) =>
         check.check.startsWith("Current FY2026") &&
         check.reportedStatus === "PASS" &&
-        check.computedStatus === "FAIL",
+        check.computedStatus === "WARNING" &&
+        check.detail.includes("QA_Checks!A2:C2") &&
+        check.detail.includes("$2,352,750.03") &&
+        check.detail.includes("$2,370,946.29") &&
+        check.differenceUsd === 18_196.26,
     ),
   );
   assert.ok(
@@ -323,7 +336,11 @@ test("analyzes the exact v3 workbook against the prior-month forecast", async ()
       (check) =>
         check.check.startsWith("Prior FY2026") &&
         check.reportedStatus === "PASS" &&
-        check.computedStatus === "FAIL",
+        check.computedStatus === "WARNING" &&
+        check.detail.includes("QA_Checks!A3:C3") &&
+        check.detail.includes("$2,340,272.16") &&
+        check.detail.includes("$2,365,546.14") &&
+        check.differenceUsd === 25_273.98,
     ),
   );
   assert.ok(
@@ -331,6 +348,24 @@ test("analyzes the exact v3 workbook against the prior-month forecast", async ()
       (check) =>
         check.reportedStatus === "PASS" && check.computedStatus === "PASS",
     ),
+  );
+});
+
+test("reports a hard failure when a Control_Summary dollar control differs", async () => {
+  const workbook = await readWorkbook();
+  const controlSummary = workbook.getWorksheet("Control_Summary")!;
+  controlSummary.getRow(2).getCell(columnNumber(controlSummary, "Current_FY26_USD")).value =
+    Number(controlSummary.getRow(2).getCell(columnNumber(controlSummary, "Current_FY26_USD")).value) + 100;
+
+  const response = await postWorkbook(await writeWorkbook(workbook));
+  const body = await readBody(response);
+
+  assert.equal(response.status, 200);
+  assert.equal(body.reconciliation?.status, "FAIL");
+  assert.equal(body.reconciliation?.dollarControlStatus, "FAIL");
+  assert.equal(body.reconciliation?.farStatus, "PASS");
+  assert.ok(
+    body.reconciliation?.byBuilding.some((building) => building.status === "FAIL"),
   );
 });
 

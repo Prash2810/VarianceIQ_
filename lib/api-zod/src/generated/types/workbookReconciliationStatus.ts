@@ -11,5 +11,6 @@ export type WorkbookReconciliationStatus = typeof WorkbookReconciliationStatus[k
 
 export const WorkbookReconciliationStatus = {
   PASS: 'PASS',
+  WARNING: 'WARNING',
   FAIL: 'FAIL',
 } as const;

@@ -409,6 +409,9 @@ components:
       required: [error]
     WorkbookReconciliationStatus:
       type: string
+      enum: [PASS, WARNING, FAIL]
+    WorkbookControlStatus:
+      type: string
       enum: [PASS, FAIL]
     WorkbookCheckStatus:
       type: string
@@ -446,7 +449,7 @@ components:
         differences:
           $ref: "#/components/schemas/WorkbookPeriodTotals"
         status:
-          $ref: "#/components/schemas/WorkbookReconciliationStatus"
+          $ref: "#/components/schemas/WorkbookControlStatus"
       required: [region, building, sourceTotals, controlTotals, differences, status]
     WorkbookControlCheck:
       type: object
@@ -618,6 +621,14 @@ components:
           properties:
             status:
               $ref: "#/components/schemas/WorkbookReconciliationStatus"
+            dollarControlStatus:
+              $ref: "#/components/schemas/WorkbookControlStatus"
+            farStatus:
+              $ref: "#/components/schemas/WorkbookControlStatus"
+            percentageStatus:
+              $ref: "#/components/schemas/WorkbookCheckStatus"
+            percentageDetail:
+              type: string
             sourceTotals:
               $ref: "#/components/schemas/WorkbookPeriodTotals"
             controlTotals:
@@ -642,6 +653,10 @@ components:
                 $ref: "#/components/schemas/WorkbookFarCheck"
           required:
             - status
+            - dollarControlStatus
+            - farStatus
+            - percentageStatus
+            - percentageDetail
             - sourceTotals
             - controlTotals
             - differences

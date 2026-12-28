@@ -13,6 +13,7 @@ import type {
   WorkbookControlCheck,
   WorkbookFarCheck,
   WorkbookPeriodTotals,
+  WorkbookReconciliationStatus,
   WorkbookRecordLineage,
   WorkbookValidationSummary,
 } from "@workspace/api-zod";
@@ -182,7 +183,11 @@ export interface ParsedWorkbookAnalysis {
   projects: DepreciationProjectComparisonInput[];
   validation: WorkbookValidationSummary;
   reconciliation: {
-    status: "PASS" | "FAIL";
+    status: WorkbookReconciliationStatus;
+    dollarControlStatus: "PASS" | "FAIL";
+    farStatus: "PASS" | "FAIL";
+    percentageStatus: "UNVERIFIED";
+    percentageDetail: string;
     sourceTotals: WorkbookPeriodTotals;
     controlTotals: WorkbookPeriodTotals;
     differences: WorkbookPeriodTotals;
@@ -2191,7 +2196,7 @@ export async function parseVarianceWorkbook(
     ytdResult,
   );
 
-  const allCheckStatuses = [
+  const reportedCheckStatuses = [
     ...qaChecks.map((check) =>
       check.reportedStatus.toUpperCase() === "PASS"
         ? check.computedStatus
@@ -2204,11 +2209,29 @@ export async function parseVarianceWorkbook(
     ),
     ...farChecks.map((check) => check.computedStatus),
   ];
-  const reconciliationStatus =
-    controlReconciliation.status === "PASS" &&
-    allCheckStatuses.every((status) => status === "PASS")
-      ? "PASS"
-      : "FAIL";
+  const farStatus = farChecks.every(
+    (check) =>
+      check.computedStatus === "PASS" &&
+      check.reportedStatus.toUpperCase() === "PASS",
+  )
+    ? "PASS"
+    : "FAIL";
+  const percentageStatus = "UNVERIFIED" as const;
+  const percentageDetail =
+    "Control_Summary columns I (Current_vs_Prior_Pct) and K (Current_vs_Budget_Pct) are validated as finite numbers only. Their formula definitions are undocumented, so neither column is reconciled.";
+  const hasHardFailure =
+    controlReconciliation.status === "FAIL" ||
+    reportedCheckStatuses.includes("FAIL");
+  const hasWarnings =
+    reportedCheckStatuses.some(
+      (status) => status === "WARNING" || status === "UNVERIFIED",
+    ) ||
+    percentageStatus === "UNVERIFIED";
+  const reconciliationStatus: WorkbookReconciliationStatus = hasHardFailure
+    ? "FAIL"
+    : hasWarnings
+      ? "WARNING"
+      : "PASS";
   const warnings = [
     ...qaChecks
       .filter((check) => check.computedStatus !== "PASS")
@@ -2225,6 +2248,7 @@ export async function parseVarianceWorkbook(
     ...(controlReconciliation.status === "FAIL"
       ? ["One or more source totals do not match Control_Summary."]
       : []),
+    percentageDetail,
   ];
 
   const categoryCounts = Object.fromEntries(
@@ -2267,6 +2291,10 @@ export async function parseVarianceWorkbook(
     reconciliation: {
       ...controlReconciliation,
       status: reconciliationStatus,
+      dollarControlStatus: controlReconciliation.status,
+      farStatus,
+      percentageStatus,
+      percentageDetail,
       qaChecks,
       scenarioChecks,
       farChecks,
@@ -2788,10 +2816,13 @@ type BuildingTotals = {
   budgetCents: number;
 };
 
-type ControlReconciliation = Pick<
-  ParsedWorkbookAnalysis["reconciliation"],
-  "status" | "sourceTotals" | "controlTotals" | "differences" | "byBuilding"
->;
+type ControlReconciliation = Omit<
+  Pick<
+    ParsedWorkbookAnalysis["reconciliation"],
+    "status" | "sourceTotals" | "controlTotals" | "differences" | "byBuilding"
+  >,
+  "status"
+> & { status: "PASS" | "FAIL" };
 
 function totalByBuilding(
   records: PreparedRecord[],
@@ -3204,21 +3235,27 @@ function evaluateQaChecks(
               : building.differences.budgetFy2026Usd;
         return Math.abs(difference) <= 0.01;
       });
-      computedStatus =
+      const controlsPass =
+        equalCents(sourceCents, controlCents) && periodBuildingPass;
+      const noteMatches =
         noteSourceCents !== null &&
         noteControlCents !== null &&
         equalCents(noteSourceCents, sourceCents) &&
-        equalCents(noteControlCents, controlCents) &&
-        periodBuildingPass
+        equalCents(noteControlCents, controlCents);
+      computedStatus = !controlsPass || row.result.toUpperCase() !== "PASS"
+        ? "FAIL"
+        : noteMatches
           ? "PASS"
-          : "FAIL";
+          : "WARNING";
       if (noteSourceCents !== null) {
         differenceUsd = toUsd(sourceCents - noteSourceCents);
       }
       detail =
         computedStatus === "PASS"
           ? `Recomputed source and Control_Summary totals both equal ${formatUsdCents(sourceCents)}.`
-          : `Recomputed source is ${formatUsdCents(sourceCents)} and Control_Summary is ${formatUsdCents(controlCents)}; the QA note cites ${amounts.length >= 2 ? `${formatUsd(amounts[0])} and ${formatUsd(amounts[1])}` : "no two readable totals"}.`;
+          : computedStatus === "WARNING"
+            ? `QA_Checks!A${row.row}:C${row.row} is marked PASS, but its literal note cites ${noteSourceCents !== null && noteControlCents !== null ? `${formatUsdCents(noteSourceCents)} and ${formatUsdCents(noteControlCents)}` : "no two readable totals"}. Recomputed source and Control_Summary both equal ${formatUsdCents(sourceCents)}; source-to-note difference ${differenceUsd === null ? "unavailable" : formatUsd(differenceUsd)}.`
+            : `Recomputed source is ${formatUsdCents(sourceCents)} and Control_Summary is ${formatUsdCents(controlCents)}; the QA note cites ${amounts.length >= 2 ? `${formatUsd(amounts[0])} and ${formatUsd(amounts[1])}` : "no two readable totals"}.`;
     } else if (/^as[123]_current vs as[123]_prior: jan-oct actual consistency/i.test(normalized)) {
       const schedule = normalized.startsWith("as1_")
         ? "AS1"

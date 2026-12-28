@@ -6,8 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { VarianceRegion } from './varianceRegion';
+import type { WorkbookControlStatus } from './workbookControlStatus';
 import type { WorkbookPeriodTotals } from './workbookPeriodTotals';
-import type { WorkbookReconciliationStatus } from './workbookReconciliationStatus';
 
 export interface WorkbookBuildingReconciliation {
   region: VarianceRegion;
@@ -15,5 +15,5 @@ export interface WorkbookBuildingReconciliation {
   sourceTotals: WorkbookPeriodTotals;
   controlTotals: WorkbookPeriodTotals;
   differences: WorkbookPeriodTotals;
-  status: WorkbookReconciliationStatus;
+  status: WorkbookControlStatus;
 }

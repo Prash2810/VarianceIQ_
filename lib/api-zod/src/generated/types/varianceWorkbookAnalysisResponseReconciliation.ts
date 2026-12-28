@@ -6,13 +6,19 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WorkbookBuildingReconciliation } from './workbookBuildingReconciliation';
+import type { WorkbookCheckStatus } from './workbookCheckStatus';
 import type { WorkbookControlCheck } from './workbookControlCheck';
+import type { WorkbookControlStatus } from './workbookControlStatus';
 import type { WorkbookFarCheck } from './workbookFarCheck';
 import type { WorkbookPeriodTotals } from './workbookPeriodTotals';
 import type { WorkbookReconciliationStatus } from './workbookReconciliationStatus';
 
 export type VarianceWorkbookAnalysisResponseReconciliation = {
   status: WorkbookReconciliationStatus;
+  dollarControlStatus: WorkbookControlStatus;
+  farStatus: WorkbookControlStatus;
+  percentageStatus: WorkbookCheckStatus;
+  percentageDetail: string;
   sourceTotals: WorkbookPeriodTotals;
   controlTotals: WorkbookPeriodTotals;
   differences: WorkbookPeriodTotals;

@@ -210,6 +210,15 @@ export type WorkbookReconciliationStatus = typeof WorkbookReconciliationStatus[k
 
 export const WorkbookReconciliationStatus = {
   PASS: 'PASS',
+  WARNING: 'WARNING',
+  FAIL: 'FAIL',
+} as const;
+
+export type WorkbookControlStatus = typeof WorkbookControlStatus[keyof typeof WorkbookControlStatus];
+
+
+export const WorkbookControlStatus = {
+  PASS: 'PASS',
   FAIL: 'FAIL',
 } as const;
 
@@ -237,7 +246,7 @@ export interface WorkbookBuildingReconciliation {
   sourceTotals: WorkbookPeriodTotals;
   controlTotals: WorkbookPeriodTotals;
   differences: WorkbookPeriodTotals;
-  status: WorkbookReconciliationStatus;
+  status: WorkbookControlStatus;
 }
 
 export interface WorkbookControlCheck {
@@ -351,6 +360,10 @@ export const VarianceWorkbookAnalysisResponseDataSource = {
 
 export type VarianceWorkbookAnalysisResponseReconciliation = {
   status: WorkbookReconciliationStatus;
+  dollarControlStatus: WorkbookControlStatus;
+  farStatus: WorkbookControlStatus;
+  percentageStatus: WorkbookCheckStatus;
+  percentageDetail: string;
   sourceTotals: WorkbookPeriodTotals;
   controlTotals: WorkbookPeriodTotals;
   differences: WorkbookPeriodTotals;
