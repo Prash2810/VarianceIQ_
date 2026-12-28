@@ -21,6 +21,7 @@ type CommentaryApiBundle = {
     summary: VarianceCommentaryInput,
     dependencies?: VarianceCommentaryDependencies,
   ): Promise<VarianceCommentaryResponse>;
+  GEMINI_COMMENTARY_MODEL: string;
   GEMINI_COMMENTARY_TIMEOUT_MS: number;
   GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS: number;
   resolveGeminiCommentaryTimeoutMs(value?: string): number;
@@ -50,8 +51,8 @@ const {
   generateVarianceCommentary,
   VarianceCommentaryError,
 } = apiBundle;
-const GEMINI_COMMENTARY_MODEL = "gemini-4-hydrogen";
 const {
+  GEMINI_COMMENTARY_MODEL,
   GEMINI_COMMENTARY_TIMEOUT_MS,
   GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS,
   resolveGeminiCommentaryTimeoutMs,
@@ -377,6 +378,26 @@ test("maps provider timeout, HTTP status, and transport failures safely", async 
   );
 });
 
+test("does not mutate deterministic analysis when timeout or provider errors occur", async () => {
+  const originalSummary = structuredClone(input);
+  const failures = [
+    Object.assign(new Error("private timeout detail"), { name: "TimeoutError" }),
+    Object.assign(new Error("private provider detail"), { status: 503 }),
+  ];
+
+  for (const failure of failures) {
+    await assert.rejects(
+      generateVarianceCommentary(input, {
+        getApiKey: () => "synthetic-test-key",
+        requestModel: async () => {
+          throw failure;
+        },
+      }),
+    );
+    assert.deepEqual(input, originalSummary);
+  }
+});
+
 test("rejects unsupported causal claims and evidence references", async () => {
   const causalClaim = modelOutput({
     keyMovementNotes: [
@@ -513,14 +534,15 @@ test("possible explanations use only the supported category-based wording", asyn
   );
 });
 
-test("timeout is configurable within a conservative bound and SDK retries are disabled", () => {
+test("selects the verified Gemini model and uses one bounded request attempt", () => {
+  assert.equal(GEMINI_COMMENTARY_MODEL, "gemini-3.5-flash-lite");
   assert.ok(GEMINI_COMMENTARY_TIMEOUT_MS >= 5_000);
-  assert.ok(GEMINI_COMMENTARY_TIMEOUT_MS <= 20_000);
-  assert.equal(resolveGeminiCommentaryTimeoutMs(""), 20_000);
+  assert.ok(GEMINI_COMMENTARY_TIMEOUT_MS <= 45_000);
+  assert.equal(resolveGeminiCommentaryTimeoutMs(""), 45_000);
   assert.equal(resolveGeminiCommentaryTimeoutMs("15000"), 15_000);
-  assert.equal(resolveGeminiCommentaryTimeoutMs("90000"), 20_000);
+  assert.equal(resolveGeminiCommentaryTimeoutMs("90000"), 45_000);
   assert.equal(resolveGeminiCommentaryTimeoutMs("1000"), 5_000);
-  assert.equal(resolveGeminiCommentaryTimeoutMs("not-a-number"), 20_000);
+  assert.equal(resolveGeminiCommentaryTimeoutMs("not-a-number"), 45_000);
   assert.equal(GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS, 1);
 });
 

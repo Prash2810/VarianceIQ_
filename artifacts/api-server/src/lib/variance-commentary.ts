@@ -7,10 +7,10 @@ import {
 } from "@workspace/api-zod";
 import { getGeminiApiKey } from "./gemini-config.ts";
 
-export const GEMINI_COMMENTARY_MODEL = "gemini-4-hydrogen";
-const DEFAULT_COMMENTARY_TIMEOUT_MS = 20_000;
+export const GEMINI_COMMENTARY_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_COMMENTARY_TIMEOUT_MS = 45_000;
 const MIN_COMMENTARY_TIMEOUT_MS = 5_000;
-const MAX_COMMENTARY_TIMEOUT_MS = 20_000;
+const MAX_COMMENTARY_TIMEOUT_MS = 45_000;
 export const GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS = 1;
 const MAX_OUTPUT_TOKENS = 512;
 
