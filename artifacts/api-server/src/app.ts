@@ -4,6 +4,7 @@ import pinoHttp from "pino-http";
 import { createRouter } from "./routes";
 import type { VarianceAnalyzer } from "./routes/variance/analyze";
 import type { WorkbookAnalyzer } from "./routes/variance/workbook-upload";
+import type { VarianceCommentaryGenerator } from "./routes/variance/commentary";
 import { apiErrorHandler } from "./lib/api-error-handler";
 import { logger } from "./lib/logger";
 
@@ -11,6 +12,7 @@ export function createApiApp(
   options: {
     varianceAnalyzer?: VarianceAnalyzer;
     workbookAnalyzer?: WorkbookAnalyzer;
+    commentaryGenerator?: VarianceCommentaryGenerator;
   } = {},
 ): Express {
   const app: Express = express();

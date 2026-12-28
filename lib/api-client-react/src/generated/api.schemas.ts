@@ -385,6 +385,181 @@ export interface VarianceWorkbookAnalysisResponse {
   recordLineage: WorkbookRecordLineage[];
 }
 
+export interface CommentaryMateriality {
+  flagged: boolean;
+  absoluteFlag: boolean;
+  /** @nullable */
+  relativeFlag: boolean | null;
+  /**
+     * @minimum 0
+     * @maximum 90071992547409.9
+     */
+  absoluteThresholdUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  relativeThresholdPercent: number;
+}
+
+export interface CommentaryMeasure {
+  currentFy2026Usd: UsdAmount;
+  comparisonFy2026Usd: UsdAmount;
+  varianceUsd: UsdAmount;
+  classification: VarianceClassification;
+  materiality: CommentaryMateriality;
+}
+
+export interface CommentaryReconciliation {
+  status: WorkbookReconciliationStatus;
+  dollarControlStatus: WorkbookControlStatus;
+  farStatus: WorkbookControlStatus;
+  percentageStatus: WorkbookCheckStatus;
+}
+
+export type CommentaryRegionGroup = CommentaryMeasure & {
+  region: VarianceRegion;
+};
+
+export type CommentaryBuildingGroup = CommentaryMeasure & {
+  region: VarianceRegion;
+  /**
+     * @maxLength 20
+     * @pattern ^Building group [0-9]{2}$
+     */
+  buildingGroup: string;
+};
+
+export type CommentaryCategoryGroup = CommentaryMeasure & {
+  analystCategory: AnalystCategory;
+};
+
+export interface VarianceCommentaryInput {
+  dataSource: 'uploaded-workbook';
+  persisted: false;
+  comparison: VarianceComparison;
+  fiscalYear: 2026;
+  currency: 'USD';
+  total: CommentaryMeasure;
+  reconciliation: CommentaryReconciliation;
+  /** @maxItems 3 */
+  byRegion: CommentaryRegionGroup[];
+  /** @maxItems 100 */
+  byBuilding: CommentaryBuildingGroup[];
+  /** @maxItems 6 */
+  byAnalystCategory: CommentaryCategoryGroup[];
+}
+
+export type VarianceCommentaryMovementGroupType = typeof VarianceCommentaryMovementGroupType[keyof typeof VarianceCommentaryMovementGroupType];
+
+
+export const VarianceCommentaryMovementGroupType = {
+  region: 'region',
+  building: 'building',
+  analystCategory: 'analystCategory',
+} as const;
+
+export interface VarianceCommentaryMovement {
+  groupType: VarianceCommentaryMovementGroupType;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  groupLabel: string;
+  varianceUsd: UsdAmount;
+  classification: VarianceClassification;
+  materialityFlagged: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 220
+     */
+  commentary: string;
+}
+
+export type VarianceCommentaryObservationKind = typeof VarianceCommentaryObservationKind[keyof typeof VarianceCommentaryObservationKind];
+
+
+export const VarianceCommentaryObservationKind = {
+  observed_fact: 'observed_fact',
+  possible_explanation: 'possible_explanation',
+} as const;
+
+export interface VarianceCommentaryObservation {
+  kind: VarianceCommentaryObservationKind;
+  /**
+     * @minLength 1
+     * @maxLength 240
+     */
+  narrative: string;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     * @items.minLength 1
+     * @items.maxLength 100
+     */
+  evidenceRefs: string[];
+}
+
+export interface VarianceCommentaryModelMetadata {
+  provider: 'Google Gemini';
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  model: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  modelVersion: string;
+}
+
+export interface VarianceCommentaryResponse {
+  /**
+     * @minLength 1
+     * @maxLength 480
+     */
+  executiveSummary: string;
+  /** @maxItems 5 */
+  keyMovements: VarianceCommentaryMovement[];
+  /** @maxItems 5 */
+  observations: VarianceCommentaryObservation[];
+  /**
+     * @maxItems 5
+     * @items.minLength 1
+     * @items.maxLength 180
+     */
+  evidenceGaps: string[];
+  analystReviewRequired: true;
+  model: VarianceCommentaryModelMetadata;
+}
+
+export type VarianceCommentaryErrorCode = typeof VarianceCommentaryErrorCode[keyof typeof VarianceCommentaryErrorCode];
+
+
+export const VarianceCommentaryErrorCode = {
+  INVALID_COMMENTARY_SUMMARY: 'INVALID_COMMENTARY_SUMMARY',
+  AI_NOT_CONFIGURED: 'AI_NOT_CONFIGURED',
+  AI_COMMENTARY_INVALID_RESPONSE: 'AI_COMMENTARY_INVALID_RESPONSE',
+  AI_COMMENTARY_TIMEOUT: 'AI_COMMENTARY_TIMEOUT',
+  AI_COMMENTARY_RATE_LIMITED: 'AI_COMMENTARY_RATE_LIMITED',
+  AI_COMMENTARY_UNAVAILABLE: 'AI_COMMENTARY_UNAVAILABLE',
+} as const;
+
+export interface VarianceCommentaryError {
+  code: VarianceCommentaryErrorCode;
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  error: string;
+  /**
+     * @maxItems 20
+     * @items.maxLength 180
+     */
+  details?: string[];
+}
+
 export interface ApiError {
   error: string;
   details?: string[];

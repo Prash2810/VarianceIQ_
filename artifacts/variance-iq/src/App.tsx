@@ -22,6 +22,7 @@ import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { RegionChart, TrendChart, VarianceBridge } from '@/components/VarianceCharts';
+import { VarianceCommentaryPanel } from '@/components/VarianceCommentaryPanel';
 import {
   auditRows,
   COMPARISON_OPTIONS,
@@ -407,6 +408,7 @@ function UploadedAnalystOverview({
         </tr>) : <tr><td colSpan={6}>No uploaded records for {region}.</td></tr>}</tbody>
       </table></div>
     </section>
+    <VarianceCommentaryPanel analysis={result} />
   </div>;
 }
 
@@ -711,6 +713,7 @@ function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisRe
       </div>
     </details>
     <div className="boundary-callout"><ShieldCheck size={17} /><div><strong>Calculated from the uploaded workbook · not persisted</strong><span>Financial calculations use the deterministic server calculator. Analyst categories are retained as supplied; no AI, workbook storage, database submission or approval action is involved.</span></div></div>
+    <VarianceCommentaryPanel analysis={result} />
   </section>;
 }
 

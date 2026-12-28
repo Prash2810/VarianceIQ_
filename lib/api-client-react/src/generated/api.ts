@@ -29,6 +29,9 @@ import type {
   HealthStatus,
   VarianceAnalysisInput,
   VarianceAnalysisResponse,
+  VarianceCommentaryError,
+  VarianceCommentaryInput,
+  VarianceCommentaryResponse,
   VarianceWorkbookAnalysisResponse,
   VarianceWorkbookUploadError,
   VarianceWorkbookUploadInput
@@ -348,5 +351,81 @@ export const useAnalyzeVarianceWorkbook = <TError = ErrorType<VarianceWorkbookUp
         TContext
       > => {
       return useMutation(getAnalyzeVarianceWorkbookMutationOptions(options), queryClient);
+    }
+
+export const getGenerateVarianceCommentaryUrl = () => {
+
+
+
+
+  return `/api/variance/commentary`
+}
+
+/**
+ * Generates analyst-reviewed narrative from a bounded FY2026 calculator summary only. It does not accept workbook rows or arbitrary instructions and cannot alter deterministic results.
+ * @summary Generate draft commentary from a deterministic summary
+ */
+export const generateVarianceCommentary = async (varianceCommentaryInput: VarianceCommentaryInput, options?: Parameters<typeof customFetch>[1]): Promise<VarianceCommentaryResponse> => {
+
+  return customFetch<VarianceCommentaryResponse>(getGenerateVarianceCommentaryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(varianceCommentaryInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateVarianceCommentaryMutationKey = () => ['generateVarianceCommentary'] as const;
+
+export const getGenerateVarianceCommentaryMutationOptions = <TError = ErrorType<VarianceCommentaryError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateVarianceCommentary>>, TError,GenerateVarianceCommentaryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateVarianceCommentary>>, TError,GenerateVarianceCommentaryMutationVariables, TContext> => {
+
+const mutationKey = getGenerateVarianceCommentaryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateVarianceCommentary>>, GenerateVarianceCommentaryMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  generateVarianceCommentary(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateVarianceCommentaryMutationResult = NonNullable<Awaited<ReturnType<typeof generateVarianceCommentary>>>
+    export type GenerateVarianceCommentaryMutationBody = BodyType<VarianceCommentaryInput>
+    export type GenerateVarianceCommentaryMutationError = ErrorType<VarianceCommentaryError>
+    export type GenerateVarianceCommentaryMutationVariables = {data: BodyType<VarianceCommentaryInput>}
+
+    /**
+ * Generates analyst-reviewed narrative from a bounded FY2026 calculator summary only. It does not accept workbook rows or arbitrary instructions and cannot alter deterministic results.
+ * @summary Generate draft commentary from a deterministic summary
+ */
+export const useGenerateVarianceCommentary = <TError = ErrorType<VarianceCommentaryError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateVarianceCommentary>>, TError,GenerateVarianceCommentaryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof generateVarianceCommentary>>,
+        TError,
+        GenerateVarianceCommentaryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateVarianceCommentaryMutationOptions(options), queryClient);
     }
 

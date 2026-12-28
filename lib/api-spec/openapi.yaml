@@ -112,6 +112,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /variance/commentary:
+    post:
+      operationId: generateVarianceCommentary
+      tags: [variance]
+      summary: Generate draft commentary from a deterministic summary
+      description: Generates analyst-reviewed narrative from a bounded FY2026 calculator summary only. It does not accept workbook rows or arbitrary instructions and cannot alter deterministic results.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VarianceCommentaryInput"
+      responses:
+        "200":
+          description: AI-generated draft commentary with server-supplied movement values
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceCommentaryResponse"
+        "400":
+          description: Invalid summary or malformed JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceCommentaryError"
+        "413":
+          description: Request body exceeds the configured size limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceCommentaryError"
+        "415":
+          description: Request content type must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceCommentaryError"
+        "502":
+          description: Gemini returned an unusable response or is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceCommentaryError"
+        "503":
+          description: Gemini is not configured or is temporarily rate-limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceCommentaryError"
+        "504":
+          description: Gemini commentary request timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceCommentaryError"
 components:
   schemas:
     HealthStatus:
@@ -678,6 +733,271 @@ components:
         - validation
         - reconciliation
         - recordLineage
+    VarianceCommentaryInput:
+      type: object
+      additionalProperties: false
+      properties:
+        dataSource:
+          type: string
+          const: uploaded-workbook
+        persisted:
+          type: boolean
+          const: false
+        comparison:
+          $ref: "#/components/schemas/VarianceComparison"
+        fiscalYear:
+          type: integer
+          const: 2026
+        currency:
+          type: string
+          const: USD
+        total:
+          $ref: "#/components/schemas/CommentaryMeasure"
+        reconciliation:
+          $ref: "#/components/schemas/CommentaryReconciliation"
+        byRegion:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/CommentaryRegionGroup"
+        byBuilding:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/CommentaryBuildingGroup"
+        byAnalystCategory:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/CommentaryCategoryGroup"
+      required:
+        - dataSource
+        - persisted
+        - comparison
+        - fiscalYear
+        - currency
+        - total
+        - reconciliation
+        - byRegion
+        - byBuilding
+        - byAnalystCategory
+    CommentaryMeasure:
+      type: object
+      additionalProperties: false
+      properties:
+        currentFy2026Usd:
+          $ref: "#/components/schemas/UsdAmount"
+        comparisonFy2026Usd:
+          $ref: "#/components/schemas/UsdAmount"
+        varianceUsd:
+          $ref: "#/components/schemas/UsdAmount"
+        classification:
+          $ref: "#/components/schemas/VarianceClassification"
+        materiality:
+          $ref: "#/components/schemas/CommentaryMateriality"
+      required:
+        - currentFy2026Usd
+        - comparisonFy2026Usd
+        - varianceUsd
+        - classification
+        - materiality
+    CommentaryMateriality:
+      type: object
+      additionalProperties: false
+      properties:
+        flagged:
+          type: boolean
+        absoluteFlag:
+          type: boolean
+        relativeFlag:
+          type: [boolean, "null"]
+        absoluteThresholdUsd:
+          type: number
+          minimum: 0
+          maximum: 90071992547409.91
+        relativeThresholdPercent:
+          type: number
+          minimum: 0
+          maximum: 1000000
+      required:
+        - flagged
+        - absoluteFlag
+        - relativeFlag
+        - absoluteThresholdUsd
+        - relativeThresholdPercent
+    CommentaryReconciliation:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          $ref: "#/components/schemas/WorkbookReconciliationStatus"
+        dollarControlStatus:
+          $ref: "#/components/schemas/WorkbookControlStatus"
+        farStatus:
+          $ref: "#/components/schemas/WorkbookControlStatus"
+        percentageStatus:
+          $ref: "#/components/schemas/WorkbookCheckStatus"
+      required:
+        - status
+        - dollarControlStatus
+        - farStatus
+        - percentageStatus
+    CommentaryRegionGroup:
+      allOf:
+        - $ref: "#/components/schemas/CommentaryMeasure"
+        - type: object
+          additionalProperties: false
+          properties:
+            region:
+              $ref: "#/components/schemas/VarianceRegion"
+          required: [region]
+    CommentaryBuildingGroup:
+      allOf:
+        - $ref: "#/components/schemas/CommentaryMeasure"
+        - type: object
+          additionalProperties: false
+          properties:
+            region:
+              $ref: "#/components/schemas/VarianceRegion"
+            buildingGroup:
+              type: string
+              pattern: "^Building group [0-9]{2}$"
+              maxLength: 20
+          required: [region, buildingGroup]
+    CommentaryCategoryGroup:
+      allOf:
+        - $ref: "#/components/schemas/CommentaryMeasure"
+        - type: object
+          additionalProperties: false
+          properties:
+            analystCategory:
+              $ref: "#/components/schemas/AnalystCategory"
+          required: [analystCategory]
+    VarianceCommentaryMovement:
+      type: object
+      additionalProperties: false
+      properties:
+        groupType:
+          type: string
+          enum: [region, building, analystCategory]
+        groupLabel:
+          type: string
+          minLength: 1
+          maxLength: 80
+        varianceUsd:
+          $ref: "#/components/schemas/UsdAmount"
+        classification:
+          $ref: "#/components/schemas/VarianceClassification"
+        materialityFlagged:
+          type: boolean
+        commentary:
+          type: string
+          minLength: 1
+          maxLength: 220
+      required:
+        - groupType
+        - groupLabel
+        - varianceUsd
+        - classification
+        - materialityFlagged
+        - commentary
+    VarianceCommentaryObservation:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [observed_fact, possible_explanation]
+        narrative:
+          type: string
+          minLength: 1
+          maxLength: 240
+        evidenceRefs:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+      required: [kind, narrative, evidenceRefs]
+    VarianceCommentaryModelMetadata:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          const: Google Gemini
+        model:
+          type: string
+          minLength: 1
+          maxLength: 80
+        modelVersion:
+          type: string
+          minLength: 1
+          maxLength: 120
+      required: [provider, model, modelVersion]
+    VarianceCommentaryResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        executiveSummary:
+          type: string
+          minLength: 1
+          maxLength: 480
+        keyMovements:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/VarianceCommentaryMovement"
+        observations:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/VarianceCommentaryObservation"
+        evidenceGaps:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            minLength: 1
+            maxLength: 180
+        analystReviewRequired:
+          type: boolean
+          const: true
+        model:
+          $ref: "#/components/schemas/VarianceCommentaryModelMetadata"
+      required:
+        - executiveSummary
+        - keyMovements
+        - observations
+        - evidenceGaps
+        - analystReviewRequired
+        - model
+    VarianceCommentaryError:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_COMMENTARY_SUMMARY
+            - AI_NOT_CONFIGURED
+            - AI_COMMENTARY_INVALID_RESPONSE
+            - AI_COMMENTARY_TIMEOUT
+            - AI_COMMENTARY_RATE_LIMITED
+            - AI_COMMENTARY_UNAVAILABLE
+        error:
+          type: string
+          minLength: 1
+          maxLength: 180
+        details:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 180
+      required: [code, error]
     ApiError:
       type: object
       properties:

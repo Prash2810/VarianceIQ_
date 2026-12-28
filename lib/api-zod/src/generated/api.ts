@@ -388,3 +388,228 @@ export const AnalyzeVarianceWorkbookResponse = zod.object({
 })
 
 
+/**
+ * Generates analyst-reviewed narrative from a bounded FY2026 calculator summary only. It does not accept workbook rows or arbitrary instructions and cannot alter deterministic results.
+ * @summary Generate draft commentary from a deterministic summary
+ */
+export const generateVarianceCommentaryBodyTotalCurrentFy2026UsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyTotalCurrentFy2026UsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyTotalCurrentFy2026UsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyTotalComparisonFy2026UsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyTotalComparisonFy2026UsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyTotalComparisonFy2026UsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyTotalVarianceUsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyTotalVarianceUsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyTotalVarianceUsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyTotalMaterialityAbsoluteThresholdUsdMin = 0;
+export const generateVarianceCommentaryBodyTotalMaterialityAbsoluteThresholdUsdMax = 90071992547409.9;
+
+export const generateVarianceCommentaryBodyTotalMaterialityRelativeThresholdPercentMin = 0;
+export const generateVarianceCommentaryBodyTotalMaterialityRelativeThresholdPercentMax = 1000000;
+
+export const generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyByRegionItemOneComparisonFy2026UsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyByRegionItemOneComparisonFy2026UsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyByRegionItemOneComparisonFy2026UsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyByRegionItemOneVarianceUsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyByRegionItemOneVarianceUsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyByRegionItemOneVarianceUsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyByRegionItemOneMaterialityAbsoluteThresholdUsdMin = 0;
+export const generateVarianceCommentaryBodyByRegionItemOneMaterialityAbsoluteThresholdUsdMax = 90071992547409.9;
+
+export const generateVarianceCommentaryBodyByRegionItemOneMaterialityRelativeThresholdPercentMin = 0;
+export const generateVarianceCommentaryBodyByRegionItemOneMaterialityRelativeThresholdPercentMax = 1000000;
+
+export const generateVarianceCommentaryBodyByRegionMax = 3;
+
+export const generateVarianceCommentaryBodyByBuildingItemOneCurrentFy2026UsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyByBuildingItemOneCurrentFy2026UsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyByBuildingItemOneCurrentFy2026UsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyByBuildingItemOneComparisonFy2026UsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyByBuildingItemOneComparisonFy2026UsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyByBuildingItemOneComparisonFy2026UsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyByBuildingItemOneVarianceUsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyByBuildingItemOneVarianceUsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyByBuildingItemOneVarianceUsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyByBuildingItemOneMaterialityAbsoluteThresholdUsdMin = 0;
+export const generateVarianceCommentaryBodyByBuildingItemOneMaterialityAbsoluteThresholdUsdMax = 90071992547409.9;
+
+export const generateVarianceCommentaryBodyByBuildingItemOneMaterialityRelativeThresholdPercentMin = 0;
+export const generateVarianceCommentaryBodyByBuildingItemOneMaterialityRelativeThresholdPercentMax = 1000000;
+
+export const generateVarianceCommentaryBodyByBuildingItemTwoBuildingGroupMax = 20;
+
+
+export const generateVarianceCommentaryBodyByBuildingItemTwoBuildingGroupRegExp = new RegExp('^Building group [0-9]{2}$');
+export const generateVarianceCommentaryBodyByBuildingMax = 100;
+
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneCurrentFy2026UsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneCurrentFy2026UsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneCurrentFy2026UsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneComparisonFy2026UsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneComparisonFy2026UsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneComparisonFy2026UsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneVarianceUsdMin = -90071992547409.9;
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneVarianceUsdMax = 90071992547409.9;
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneVarianceUsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneMaterialityAbsoluteThresholdUsdMin = 0;
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneMaterialityAbsoluteThresholdUsdMax = 90071992547409.9;
+
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneMaterialityRelativeThresholdPercentMin = 0;
+export const generateVarianceCommentaryBodyByAnalystCategoryItemOneMaterialityRelativeThresholdPercentMax = 1000000;
+
+export const generateVarianceCommentaryBodyByAnalystCategoryMax = 6;
+
+
+
+export const GenerateVarianceCommentaryBody = zod.object({
+  "dataSource": zod.literal("uploaded-workbook"),
+  "persisted": zod.literal(false),
+  "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget']),
+  "fiscalYear": zod.literal(2026),
+  "currency": zod.literal("USD"),
+  "total": zod.object({
+  "currentFy2026Usd": zod.number().min(generateVarianceCommentaryBodyTotalCurrentFy2026UsdMin).max(generateVarianceCommentaryBodyTotalCurrentFy2026UsdMax).multipleOf(generateVarianceCommentaryBodyTotalCurrentFy2026UsdMultipleOf),
+  "comparisonFy2026Usd": zod.number().min(generateVarianceCommentaryBodyTotalComparisonFy2026UsdMin).max(generateVarianceCommentaryBodyTotalComparisonFy2026UsdMax).multipleOf(generateVarianceCommentaryBodyTotalComparisonFy2026UsdMultipleOf),
+  "varianceUsd": zod.number().min(generateVarianceCommentaryBodyTotalVarianceUsdMin).max(generateVarianceCommentaryBodyTotalVarianceUsdMax).multipleOf(generateVarianceCommentaryBodyTotalVarianceUsdMultipleOf),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "materiality": zod.object({
+  "flagged": zod.boolean(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "absoluteThresholdUsd": zod.number().min(generateVarianceCommentaryBodyTotalMaterialityAbsoluteThresholdUsdMin).max(generateVarianceCommentaryBodyTotalMaterialityAbsoluteThresholdUsdMax),
+  "relativeThresholdPercent": zod.number().min(generateVarianceCommentaryBodyTotalMaterialityRelativeThresholdPercentMin).max(generateVarianceCommentaryBodyTotalMaterialityRelativeThresholdPercentMax)
+})
+}),
+  "reconciliation": zod.object({
+  "status": zod.enum(['PASS', 'WARNING', 'FAIL']),
+  "dollarControlStatus": zod.enum(['PASS', 'FAIL']),
+  "farStatus": zod.enum(['PASS', 'FAIL']),
+  "percentageStatus": zod.enum(['PASS', 'FAIL', 'WARNING', 'UNVERIFIED'])
+}),
+  "byRegion": zod.array(zod.object({
+  "currentFy2026Usd": zod.number().min(generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMin).max(generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMax).multipleOf(generateVarianceCommentaryBodyByRegionItemOneCurrentFy2026UsdMultipleOf),
+  "comparisonFy2026Usd": zod.number().min(generateVarianceCommentaryBodyByRegionItemOneComparisonFy2026UsdMin).max(generateVarianceCommentaryBodyByRegionItemOneComparisonFy2026UsdMax).multipleOf(generateVarianceCommentaryBodyByRegionItemOneComparisonFy2026UsdMultipleOf),
+  "varianceUsd": zod.number().min(generateVarianceCommentaryBodyByRegionItemOneVarianceUsdMin).max(generateVarianceCommentaryBodyByRegionItemOneVarianceUsdMax).multipleOf(generateVarianceCommentaryBodyByRegionItemOneVarianceUsdMultipleOf),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "materiality": zod.object({
+  "flagged": zod.boolean(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "absoluteThresholdUsd": zod.number().min(generateVarianceCommentaryBodyByRegionItemOneMaterialityAbsoluteThresholdUsdMin).max(generateVarianceCommentaryBodyByRegionItemOneMaterialityAbsoluteThresholdUsdMax),
+  "relativeThresholdPercent": zod.number().min(generateVarianceCommentaryBodyByRegionItemOneMaterialityRelativeThresholdPercentMin).max(generateVarianceCommentaryBodyByRegionItemOneMaterialityRelativeThresholdPercentMax)
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC'])
+}))).max(generateVarianceCommentaryBodyByRegionMax),
+  "byBuilding": zod.array(zod.object({
+  "currentFy2026Usd": zod.number().min(generateVarianceCommentaryBodyByBuildingItemOneCurrentFy2026UsdMin).max(generateVarianceCommentaryBodyByBuildingItemOneCurrentFy2026UsdMax).multipleOf(generateVarianceCommentaryBodyByBuildingItemOneCurrentFy2026UsdMultipleOf),
+  "comparisonFy2026Usd": zod.number().min(generateVarianceCommentaryBodyByBuildingItemOneComparisonFy2026UsdMin).max(generateVarianceCommentaryBodyByBuildingItemOneComparisonFy2026UsdMax).multipleOf(generateVarianceCommentaryBodyByBuildingItemOneComparisonFy2026UsdMultipleOf),
+  "varianceUsd": zod.number().min(generateVarianceCommentaryBodyByBuildingItemOneVarianceUsdMin).max(generateVarianceCommentaryBodyByBuildingItemOneVarianceUsdMax).multipleOf(generateVarianceCommentaryBodyByBuildingItemOneVarianceUsdMultipleOf),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "materiality": zod.object({
+  "flagged": zod.boolean(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "absoluteThresholdUsd": zod.number().min(generateVarianceCommentaryBodyByBuildingItemOneMaterialityAbsoluteThresholdUsdMin).max(generateVarianceCommentaryBodyByBuildingItemOneMaterialityAbsoluteThresholdUsdMax),
+  "relativeThresholdPercent": zod.number().min(generateVarianceCommentaryBodyByBuildingItemOneMaterialityRelativeThresholdPercentMin).max(generateVarianceCommentaryBodyByBuildingItemOneMaterialityRelativeThresholdPercentMax)
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "buildingGroup": zod.string().max(generateVarianceCommentaryBodyByBuildingItemTwoBuildingGroupMax).regex(generateVarianceCommentaryBodyByBuildingItemTwoBuildingGroupRegExp)
+}))).max(generateVarianceCommentaryBodyByBuildingMax),
+  "byAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number().min(generateVarianceCommentaryBodyByAnalystCategoryItemOneCurrentFy2026UsdMin).max(generateVarianceCommentaryBodyByAnalystCategoryItemOneCurrentFy2026UsdMax).multipleOf(generateVarianceCommentaryBodyByAnalystCategoryItemOneCurrentFy2026UsdMultipleOf),
+  "comparisonFy2026Usd": zod.number().min(generateVarianceCommentaryBodyByAnalystCategoryItemOneComparisonFy2026UsdMin).max(generateVarianceCommentaryBodyByAnalystCategoryItemOneComparisonFy2026UsdMax).multipleOf(generateVarianceCommentaryBodyByAnalystCategoryItemOneComparisonFy2026UsdMultipleOf),
+  "varianceUsd": zod.number().min(generateVarianceCommentaryBodyByAnalystCategoryItemOneVarianceUsdMin).max(generateVarianceCommentaryBodyByAnalystCategoryItemOneVarianceUsdMax).multipleOf(generateVarianceCommentaryBodyByAnalystCategoryItemOneVarianceUsdMultipleOf),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "materiality": zod.object({
+  "flagged": zod.boolean(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "absoluteThresholdUsd": zod.number().min(generateVarianceCommentaryBodyByAnalystCategoryItemOneMaterialityAbsoluteThresholdUsdMin).max(generateVarianceCommentaryBodyByAnalystCategoryItemOneMaterialityAbsoluteThresholdUsdMax),
+  "relativeThresholdPercent": zod.number().min(generateVarianceCommentaryBodyByAnalystCategoryItemOneMaterialityRelativeThresholdPercentMin).max(generateVarianceCommentaryBodyByAnalystCategoryItemOneMaterialityRelativeThresholdPercentMax)
+})
+}).and(zod.object({
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))).max(generateVarianceCommentaryBodyByAnalystCategoryMax)
+})
+
+export const generateVarianceCommentaryResponseExecutiveSummaryMin = 1;
+export const generateVarianceCommentaryResponseExecutiveSummaryMax = 480;
+
+export const generateVarianceCommentaryResponseKeyMovementsItemGroupLabelMin = 1;
+export const generateVarianceCommentaryResponseKeyMovementsItemGroupLabelMax = 80;
+
+export const generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMin = -90071992547409.9;
+export const generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMax = 90071992547409.9;
+export const generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMultipleOf = 0.01;
+
+export const generateVarianceCommentaryResponseKeyMovementsItemCommentaryMin = 1;
+export const generateVarianceCommentaryResponseKeyMovementsItemCommentaryMax = 220;
+
+export const generateVarianceCommentaryResponseKeyMovementsMax = 5;
+
+export const generateVarianceCommentaryResponseObservationsItemNarrativeMin = 1;
+export const generateVarianceCommentaryResponseObservationsItemNarrativeMax = 240;
+
+export const generateVarianceCommentaryResponseObservationsItemEvidenceRefsItemMin = 1;
+export const generateVarianceCommentaryResponseObservationsItemEvidenceRefsItemMax = 100;
+
+export const generateVarianceCommentaryResponseObservationsItemEvidenceRefsMin = 1;
+export const generateVarianceCommentaryResponseObservationsItemEvidenceRefsMax = 3;
+
+export const generateVarianceCommentaryResponseObservationsMax = 5;
+
+export const generateVarianceCommentaryResponseEvidenceGapsItemMin = 1;
+export const generateVarianceCommentaryResponseEvidenceGapsItemMax = 180;
+
+export const generateVarianceCommentaryResponseEvidenceGapsMax = 5;
+
+export const generateVarianceCommentaryResponseModelModelMin = 1;
+export const generateVarianceCommentaryResponseModelModelMax = 80;
+
+export const generateVarianceCommentaryResponseModelModelVersionMin = 1;
+export const generateVarianceCommentaryResponseModelModelVersionMax = 120;
+
+
+
+export const GenerateVarianceCommentaryResponse = zod.object({
+  "executiveSummary": zod.string().min(generateVarianceCommentaryResponseExecutiveSummaryMin).max(generateVarianceCommentaryResponseExecutiveSummaryMax),
+  "keyMovements": zod.array(zod.object({
+  "groupType": zod.enum(['region', 'building', 'analystCategory']),
+  "groupLabel": zod.string().min(generateVarianceCommentaryResponseKeyMovementsItemGroupLabelMin).max(generateVarianceCommentaryResponseKeyMovementsItemGroupLabelMax),
+  "varianceUsd": zod.number().min(generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMin).max(generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMax).multipleOf(generateVarianceCommentaryResponseKeyMovementsItemVarianceUsdMultipleOf),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "materialityFlagged": zod.boolean(),
+  "commentary": zod.string().min(generateVarianceCommentaryResponseKeyMovementsItemCommentaryMin).max(generateVarianceCommentaryResponseKeyMovementsItemCommentaryMax)
+})).max(generateVarianceCommentaryResponseKeyMovementsMax),
+  "observations": zod.array(zod.object({
+  "kind": zod.enum(['observed_fact', 'possible_explanation']),
+  "narrative": zod.string().min(generateVarianceCommentaryResponseObservationsItemNarrativeMin).max(generateVarianceCommentaryResponseObservationsItemNarrativeMax),
+  "evidenceRefs": zod.array(zod.string().min(generateVarianceCommentaryResponseObservationsItemEvidenceRefsItemMin).max(generateVarianceCommentaryResponseObservationsItemEvidenceRefsItemMax)).min(generateVarianceCommentaryResponseObservationsItemEvidenceRefsMin).max(generateVarianceCommentaryResponseObservationsItemEvidenceRefsMax)
+})).max(generateVarianceCommentaryResponseObservationsMax),
+  "evidenceGaps": zod.array(zod.string().min(generateVarianceCommentaryResponseEvidenceGapsItemMin).max(generateVarianceCommentaryResponseEvidenceGapsItemMax)).max(generateVarianceCommentaryResponseEvidenceGapsMax),
+  "analystReviewRequired": zod.literal(true),
+  "model": zod.object({
+  "provider": zod.literal("Google Gemini"),
+  "model": zod.string().min(generateVarianceCommentaryResponseModelModelMin).max(generateVarianceCommentaryResponseModelModelMax),
+  "modelVersion": zod.string().min(generateVarianceCommentaryResponseModelModelVersionMin).max(generateVarianceCommentaryResponseModelModelVersionMax)
+})
+})
+
+
