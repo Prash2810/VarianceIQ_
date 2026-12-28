@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import {
   ANALYST_CATEGORIES,
+  VARIANCE_COMPARISONS,
   VARIANCE_REGIONS,
   type AnalystCategory,
   type DepreciationProjectComparisonInput,
@@ -33,6 +34,20 @@ const MONTHS = [
   "Nov",
   "Dec",
 ] as const;
+
+export type WorkbookMonth = (typeof MONTHS)[number];
+
+export interface WorkbookMonthlyRegionTotal {
+  region: VarianceRegion;
+  currentForecastUsd: number;
+  priorMonthForecastUsd: number;
+  approvedBudgetUsd: number;
+}
+
+export interface WorkbookMonthlyTrendPoint {
+  month: WorkbookMonth;
+  byRegion: WorkbookMonthlyRegionTotal[];
+}
 
 const REQUIRED_SHEETS = [
   "Start_Here",
@@ -181,6 +196,11 @@ const CENTS_TOLERANCE = 1;
 
 export interface ParsedWorkbookAnalysis {
   projects: DepreciationProjectComparisonInput[];
+  projectsByComparison: Record<
+    VarianceComparison,
+    DepreciationProjectComparisonInput[]
+  >;
+  monthlyTrend: WorkbookMonthlyTrendPoint[];
   validation: WorkbookValidationSummary;
   reconciliation: {
     status: WorkbookReconciliationStatus;
@@ -2152,12 +2172,10 @@ export async function parseVarianceWorkbook(
   }
   if (issues.length > 0) throw new WorkbookValidationError(issues);
 
-  const projects = preparedRecords.map((record) => {
-    const comparisonPeriod =
-      comparison === "Current Forecast vs Prior Month Forecast"
-        ? "prior"
-        : "budget";
-    return {
+  const projectsForPeriod = (
+    comparisonPeriod: "prior" | "budget",
+  ): DepreciationProjectComparisonInput[] =>
+    preparedRecords.map((record) => ({
       projectId: record.id,
       project: record.name,
       region: record.region,
@@ -2168,8 +2186,32 @@ export async function parseVarianceWorkbook(
         forecastNovDec: yearForecast(record.monthsByPeriod.current).map(toUsd),
       },
       comparisonMonthlyValues: record.monthsByPeriod[comparisonPeriod].map(toUsd),
-    };
-  });
+    }));
+  const projectsByComparison: ParsedWorkbookAnalysis["projectsByComparison"] = {
+    [VARIANCE_COMPARISONS[0]]: projectsForPeriod("prior"),
+    [VARIANCE_COMPARISONS[1]]: projectsForPeriod("budget"),
+  };
+  const projects = projectsByComparison[comparison];
+
+  const monthlyTrend: WorkbookMonthlyTrendPoint[] = MONTHS.map(
+    (month, monthIndex) => ({
+      month,
+      byRegion: VARIANCE_REGIONS.map((region) => {
+        const totalCents = (period: Period) =>
+          sumCents(
+            preparedRecords
+              .filter((record) => record.region === region)
+              .map((record) => record.monthsByPeriod[period][monthIndex] ?? 0),
+          );
+        return {
+          region,
+          currentForecastUsd: toUsd(totalCents("current")),
+          priorMonthForecastUsd: toUsd(totalCents("prior")),
+          approvedBudgetUsd: toUsd(totalCents("budget")),
+        };
+      }),
+    }),
+  );
 
   const sourceTotalsByBuilding = totalByBuilding(preparedRecords);
   const controlReconciliation = reconcileControlSummary(
@@ -2275,6 +2317,8 @@ export async function parseVarianceWorkbook(
 
   return {
     projects,
+    projectsByComparison,
+    monthlyTrend,
     validation: {
       status: reconciliationStatus === "PASS" ? "PASS" : "WARNING",
       validatedSheetCount: REQUIRED_SHEETS.length,

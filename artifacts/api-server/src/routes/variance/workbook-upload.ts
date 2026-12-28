@@ -13,6 +13,7 @@ import {
   type VarianceWorkbookAnalysisPayload,
 } from "@workspace/api-zod";
 import {
+  VARIANCE_COMPARISONS,
   analyzeDepreciationVarianceForComparison,
   VarianceAnalysisInputError,
   type DepreciationProjectComparisonInput,
@@ -122,15 +123,27 @@ function sanitizeForPersistence(
       : []),
   ];
 
-  return {
-    ...payload,
-    analysis: {
-      ...payload.analysis,
-      byBuilding: payload.analysis.byBuilding.map((item) => ({
+  const sanitizeComparisonAnalysis = (
+    analysis: VarianceWorkbookAnalysisPayload["analysis"],
+  ): VarianceWorkbookAnalysisPayload["analysis"] => ({
+      ...analysis,
+      byBuilding: analysis.byBuilding.map((item) => ({
         ...item,
         building: safeBuildingLabel(item.region, item.building),
       })),
       byProject: [],
+    });
+
+  return {
+    ...payload,
+    analysis: sanitizeComparisonAnalysis(payload.analysis),
+    comparisonAnalyses: {
+      priorMonthForecast: sanitizeComparisonAnalysis(
+        payload.comparisonAnalyses.priorMonthForecast,
+      ),
+      approvedBudget: sanitizeComparisonAnalysis(
+        payload.comparisonAnalyses.approvedBudget,
+      ),
     },
     validation: {
       ...payload.validation,
@@ -237,6 +250,23 @@ export function createWorkbookUploadRouter(
         res.json({ submission: null });
         return;
       }
+      const savedPayload = latest.analysisResult as unknown as {
+        analysis?: { byRegionAndAnalystCategory?: unknown };
+        comparisonAnalyses?: unknown;
+        monthlyTrend?: unknown;
+      };
+      if (
+        !savedPayload.analysis?.byRegionAndAnalystCategory ||
+        !savedPayload.comparisonAnalyses ||
+        !savedPayload.monthlyTrend
+      ) {
+        res.status(409).json({
+          code: "WORKBOOK_REANALYSIS_REQUIRED",
+          error:
+            "This saved result predates comparison switching and monthly trends. The original workbook is not stored; upload it again to regenerate the missing aggregates.",
+        });
+        return;
+      }
       if (latest.comparison !== latest.analysisResult.comparison) {
         throw new Error("Saved workbook comparison does not match its result.");
       }
@@ -323,15 +353,30 @@ export function createWorkbookUploadRouter(
         Buffer.from(req.file.buffer),
         comparison,
       );
-      const projects =
-        parsedWorkbook.projects as DepreciationProjectComparisonInput[];
-      const result = analyze(projects, comparison);
+      const priorComparison = VARIANCE_COMPARISONS[0];
+      const budgetComparison = VARIANCE_COMPARISONS[1];
+      const comparisonAnalyses = {
+        priorMonthForecast: analyze(
+          parsedWorkbook.projectsByComparison[priorComparison] as DepreciationProjectComparisonInput[],
+          priorComparison,
+        ),
+        approvedBudget: analyze(
+          parsedWorkbook.projectsByComparison[budgetComparison] as DepreciationProjectComparisonInput[],
+          budgetComparison,
+        ),
+      };
+      const result =
+        comparison === priorComparison
+          ? comparisonAnalyses.priorMonthForecast
+          : comparisonAnalyses.approvedBudget;
       payload = {
         fiscalYear: 2026,
         currency: "USD",
         dataSource: "uploaded-workbook",
         comparison,
         analysis: result,
+        comparisonAnalyses,
+        monthlyTrend: parsedWorkbook.monthlyTrend,
         validation: parsedWorkbook.validation,
         reconciliation: parsedWorkbook.reconciliation,
         recordLineage: parsedWorkbook.recordLineage,

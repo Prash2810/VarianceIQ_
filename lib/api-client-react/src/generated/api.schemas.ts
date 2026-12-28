@@ -147,6 +147,11 @@ export type CategoryVarianceResult = VarianceMeasure & {
   analystCategory: AnalystCategory;
 };
 
+export type RegionCategoryVarianceResult = VarianceMeasure & {
+  region: VarianceRegion;
+  analystCategory: AnalystCategory;
+};
+
 export type ProjectVarianceResult = VarianceMeasure & {
   projectId: string;
   project: string;
@@ -161,6 +166,7 @@ export interface ComparisonAnalysisResult {
   byRegion: RegionVarianceResult[];
   byBuilding: BuildingVarianceResult[];
   byAnalystCategory: CategoryVarianceResult[];
+  byRegionAndAnalystCategory: RegionCategoryVarianceResult[];
   byProject: ProjectVarianceResult[];
 }
 
@@ -238,6 +244,40 @@ export interface WorkbookPeriodTotals {
   budgetFy2026Usd: number;
   currentVsPriorUsd: number;
   currentVsBudgetUsd: number;
+}
+
+export interface WorkbookMonthlyRegionTotal {
+  region: VarianceRegion;
+  currentForecastUsd: number;
+  priorMonthForecastUsd: number;
+  approvedBudgetUsd: number;
+}
+
+export type WorkbookMonthlyTrendPointMonth = typeof WorkbookMonthlyTrendPointMonth[keyof typeof WorkbookMonthlyTrendPointMonth];
+
+
+export const WorkbookMonthlyTrendPointMonth = {
+  Jan: 'Jan',
+  Feb: 'Feb',
+  Mar: 'Mar',
+  Apr: 'Apr',
+  May: 'May',
+  Jun: 'Jun',
+  Jul: 'Jul',
+  Aug: 'Aug',
+  Sep: 'Sep',
+  Oct: 'Oct',
+  Nov: 'Nov',
+  Dec: 'Dec',
+} as const;
+
+export interface WorkbookMonthlyTrendPoint {
+  month: WorkbookMonthlyTrendPointMonth;
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  byRegion: WorkbookMonthlyRegionTotal[];
 }
 
 export interface WorkbookBuildingReconciliation {
@@ -358,6 +398,11 @@ export const VarianceWorkbookAnalysisPayloadDataSource = {
   'uploaded-workbook': 'uploaded-workbook',
 } as const;
 
+export type VarianceWorkbookAnalysisPayloadComparisonAnalyses = {
+  priorMonthForecast: ComparisonAnalysisResult;
+  approvedBudget: ComparisonAnalysisResult;
+};
+
 export type VarianceWorkbookAnalysisPayloadReconciliation = {
   status: WorkbookReconciliationStatus;
   dollarControlStatus: WorkbookControlStatus;
@@ -379,6 +424,12 @@ export interface VarianceWorkbookAnalysisPayload {
   dataSource: VarianceWorkbookAnalysisPayloadDataSource;
   comparison: VarianceComparison;
   analysis: ComparisonAnalysisResult;
+  comparisonAnalyses: VarianceWorkbookAnalysisPayloadComparisonAnalyses;
+  /**
+     * @minItems 12
+     * @maxItems 12
+     */
+  monthlyTrend: WorkbookMonthlyTrendPoint[];
   validation: WorkbookValidationSummary;
   reconciliation: VarianceWorkbookAnalysisPayloadReconciliation;
   recordLineage: WorkbookRecordLineage[];
@@ -403,6 +454,18 @@ export type VarianceWorkbookAnalysisResponse = VarianceWorkbookAnalysisPayload &
 
 export interface LatestVarianceWorkbookSubmissionResponse {
   submission: VarianceWorkbookAnalysisResponse | null;
+}
+
+export type WorkbookReanalysisRequiredCode = typeof WorkbookReanalysisRequiredCode[keyof typeof WorkbookReanalysisRequiredCode];
+
+
+export const WorkbookReanalysisRequiredCode = {
+  WORKBOOK_REANALYSIS_REQUIRED: 'WORKBOOK_REANALYSIS_REQUIRED',
+} as const;
+
+export interface WorkbookReanalysisRequired {
+  code: WorkbookReanalysisRequiredCode;
+  error: string;
 }
 
 export type WorkbookPersistenceErrorCode = typeof WorkbookPersistenceErrorCode[keyof typeof WorkbookPersistenceErrorCode];

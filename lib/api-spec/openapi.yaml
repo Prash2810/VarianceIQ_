@@ -74,7 +74,7 @@ paths:
       operationId: analyzeVarianceWorkbook
       tags: [variance]
       summary: Validate and analyze an FY2026 workbook
-      description: Parses the supported v3 depreciation workbook, applies the selected comparison through the deterministic variance calculator, reconciles source schedules to workbook controls, and saves a sanitized aggregate result. Raw workbook contents and project-level identifiers are not stored. No AI is used for calculations.
+      description: Parses the supported v3 depreciation workbook, runs both supported comparisons through the deterministic variance calculator, derives monthly totals from prepared schedule records, reconciles source schedules to workbook controls, and saves sanitized aggregates. The selected comparison sets the initial Overview view. Raw workbook contents and project-level identifiers are not stored. No AI is used for calculations.
       requestBody:
         required: true
         content:
@@ -131,6 +131,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LatestVarianceWorkbookSubmissionResponse"
+        "409":
+          description: The saved result predates comparison switching and monthly trend support
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbookReanalysisRequired"
         "503":
           description: Persistent storage is unavailable
           content:
@@ -396,6 +402,16 @@ components:
             analystCategory:
               $ref: "#/components/schemas/AnalystCategory"
           required: [analystCategory]
+    RegionCategoryVarianceResult:
+      allOf:
+        - $ref: "#/components/schemas/VarianceMeasure"
+        - type: object
+          properties:
+            region:
+              $ref: "#/components/schemas/VarianceRegion"
+            analystCategory:
+              $ref: "#/components/schemas/AnalystCategory"
+          required: [region, analystCategory]
     ProjectVarianceResult:
       allOf:
         - $ref: "#/components/schemas/VarianceMeasure"
@@ -436,6 +452,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CategoryVarianceResult"
+        byRegionAndAnalystCategory:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegionCategoryVarianceResult"
         byProject:
           type: array
           items:
@@ -446,6 +466,7 @@ components:
         - byRegion
         - byBuilding
         - byAnalystCategory
+        - byRegionAndAnalystCategory
         - byProject
     VarianceAnalysisResponse:
       type: object
@@ -527,6 +548,35 @@ components:
         - budgetFy2026Usd
         - currentVsPriorUsd
         - currentVsBudgetUsd
+    WorkbookMonthlyRegionTotal:
+      type: object
+      properties:
+        region:
+          $ref: "#/components/schemas/VarianceRegion"
+        currentForecastUsd:
+          type: number
+        priorMonthForecastUsd:
+          type: number
+        approvedBudgetUsd:
+          type: number
+      required:
+        - region
+        - currentForecastUsd
+        - priorMonthForecastUsd
+        - approvedBudgetUsd
+    WorkbookMonthlyTrendPoint:
+      type: object
+      properties:
+        month:
+          type: string
+          enum: [Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec]
+        byRegion:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/WorkbookMonthlyRegionTotal"
+      required: [month, byRegion]
     WorkbookBuildingReconciliation:
       type: object
       properties:
@@ -703,6 +753,21 @@ components:
           $ref: "#/components/schemas/VarianceComparison"
         analysis:
           $ref: "#/components/schemas/ComparisonAnalysisResult"
+        comparisonAnalyses:
+          type: object
+          additionalProperties: false
+          properties:
+            priorMonthForecast:
+              $ref: "#/components/schemas/ComparisonAnalysisResult"
+            approvedBudget:
+              $ref: "#/components/schemas/ComparisonAnalysisResult"
+          required: [priorMonthForecast, approvedBudget]
+        monthlyTrend:
+          type: array
+          minItems: 12
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/WorkbookMonthlyTrendPoint"
         validation:
           $ref: "#/components/schemas/WorkbookValidationSummary"
         reconciliation:
@@ -763,6 +828,8 @@ components:
         - dataSource
         - comparison
         - analysis
+        - comparisonAnalyses
+        - monthlyTrend
         - validation
         - reconciliation
         - recordLineage
@@ -805,6 +872,15 @@ components:
             - type: "null"
       required:
         - submission
+    WorkbookReanalysisRequired:
+      type: object
+      properties:
+        code:
+          type: string
+          enum: [WORKBOOK_REANALYSIS_REQUIRED]
+        error:
+          type: string
+      required: [code, error]
     WorkbookPersistenceError:
       type: object
       properties:

@@ -7,10 +7,12 @@
  */
 import type { ComparisonAnalysisResult } from './comparisonAnalysisResult';
 import type { VarianceComparison } from './varianceComparison';
+import type { VarianceWorkbookAnalysisPayloadComparisonAnalyses } from './varianceWorkbookAnalysisPayloadComparisonAnalyses';
 import type { VarianceWorkbookAnalysisPayloadCurrency } from './varianceWorkbookAnalysisPayloadCurrency';
 import type { VarianceWorkbookAnalysisPayloadDataSource } from './varianceWorkbookAnalysisPayloadDataSource';
 import type { VarianceWorkbookAnalysisPayloadFiscalYear } from './varianceWorkbookAnalysisPayloadFiscalYear';
 import type { VarianceWorkbookAnalysisPayloadReconciliation } from './varianceWorkbookAnalysisPayloadReconciliation';
+import type { WorkbookMonthlyTrendPoint } from './workbookMonthlyTrendPoint';
 import type { WorkbookRecordLineage } from './workbookRecordLineage';
 import type { WorkbookValidationSummary } from './workbookValidationSummary';
 
@@ -20,6 +22,12 @@ export interface VarianceWorkbookAnalysisPayload {
   dataSource: VarianceWorkbookAnalysisPayloadDataSource;
   comparison: VarianceComparison;
   analysis: ComparisonAnalysisResult;
+  comparisonAnalyses: VarianceWorkbookAnalysisPayloadComparisonAnalyses;
+  /**
+     * @minItems 12
+     * @maxItems 12
+     */
+  monthlyTrend: WorkbookMonthlyTrendPoint[];
   validation: WorkbookValidationSummary;
   reconciliation: VarianceWorkbookAnalysisPayloadReconciliation;
   recordLineage: WorkbookRecordLineage[];

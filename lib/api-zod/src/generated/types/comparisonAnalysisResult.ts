@@ -8,6 +8,7 @@
 import type { BuildingVarianceResult } from './buildingVarianceResult';
 import type { CategoryVarianceResult } from './categoryVarianceResult';
 import type { ProjectVarianceResult } from './projectVarianceResult';
+import type { RegionCategoryVarianceResult } from './regionCategoryVarianceResult';
 import type { RegionVarianceResult } from './regionVarianceResult';
 import type { VarianceComparison } from './varianceComparison';
 import type { VarianceMeasure } from './varianceMeasure';
@@ -18,5 +19,6 @@ export interface ComparisonAnalysisResult {
   byRegion: RegionVarianceResult[];
   byBuilding: BuildingVarianceResult[];
   byAnalystCategory: CategoryVarianceResult[];
+  byRegionAndAnalystCategory: RegionCategoryVarianceResult[];
   byProject: ProjectVarianceResult[];
 }

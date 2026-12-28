@@ -9,6 +9,7 @@ import {
   type Region,
   type VarianceComparison,
 } from '@/data/sampleData';
+import type { UploadedTrendValue } from '@/data/workbookOverview';
 
 type Props = { region: Region | 'All regions'; comparison: VarianceComparison };
 
@@ -62,6 +63,98 @@ export function TrendChart({ region, comparison }: Props) {
         </svg>
       </div>
       <div className="chart-note"><span className="note-bullet" />Consolidated illustrative trend · FY2026 · region filter: {region}</div>
+    </section>
+  );
+}
+
+export function UploadedTrendChart({
+  region,
+  comparison,
+  series,
+}: Props & { series: UploadedTrendValue[] }) {
+  const baselineLabel =
+    comparison === COMPARISON_OPTIONS[1] ? 'Approved budget' : 'Prior month';
+  const values = series.map((point) => ({
+    month: point.month,
+    current: point.currentUsd / 1_000_000,
+    baseline: point.comparisonUsd / 1_000_000,
+  }));
+  const rawMin = Math.min(...values.flatMap((point) => [point.current, point.baseline]));
+  const rawMax = Math.max(...values.flatMap((point) => [point.current, point.baseline]));
+  let min = Math.floor(rawMin * 2) / 2;
+  let max = Math.ceil(rawMax * 2) / 2;
+  if (max === min) {
+    min -= 0.5;
+    max += 0.5;
+  }
+  const x = (index: number) => 45 + (index * 540) / (values.length - 1);
+  const y = (value: number) => 194 - ((value - min) / (max - min)) * 158;
+  const currentPath = values
+    .map((point, index) => `${index ? 'L' : 'M'} ${x(index)} ${y(point.current)}`)
+    .join(' ');
+  const comparisonPath = values
+    .map((point, index) => `${index ? 'L' : 'M'} ${x(index)} ${y(point.baseline)}`)
+    .join(' ');
+  const areaPath = `${currentPath} L ${x(values.length - 1)} 194 L ${x(0)} 194 Z`;
+
+  return (
+    <section className="panel chart-panel" data-testid="chart-depreciation-trend">
+      <div className="panel-heading">
+        <div>
+          <div className="eyebrow">Monthly run rate · USD millions</div>
+          <h2>Depreciation trend</h2>
+        </div>
+        <div className="chart-legend" aria-label="Chart legend">
+          <span><i className="legend-dot legend-current" />Current forecast</span>
+          <span><i className="legend-dot legend-baseline" />{baselineLabel}</span>
+        </div>
+      </div>
+      <div className="chart-wrap">
+        <svg
+          viewBox="0 0 620 238"
+          role="img"
+          aria-label={`Uploaded FY2026 depreciation trend for ${region}, compared with ${baselineLabel}`}
+          data-testid="svg-uploaded-depreciation-trend"
+        >
+          <defs>
+            <linearGradient id="uploaded-trend-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#2f75b8" stopOpacity=".16" />
+              <stop offset="100%" stopColor="#2f75b8" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {[0, 1, 2, 3].map((tick) => {
+            const yy = 40 + tick * 45;
+            const value = max - ((max - min) * tick) / 3;
+            return <g key={tick}>
+              <line x1="43" x2="596" y1={yy} y2={yy} className="chart-grid" />
+              <text x="0" y={yy + 3} className="chart-label">{value.toFixed(1)}</text>
+            </g>;
+          })}
+          <path d={areaPath} fill="url(#uploaded-trend-fill)" />
+          <path d={comparisonPath} fill="none" stroke="#a8b9c9" strokeWidth="2" strokeDasharray="5 5" />
+          <path d={currentPath} fill="none" stroke="#2d72af" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          {values.map((point, index) => <circle
+            key={point.month}
+            cx={x(index)}
+            cy={y(point.current)}
+            r={index === 9 ? 4 : 2.5}
+            fill="#2d72af"
+            stroke="white"
+            strokeWidth="2"
+          />)}
+          {values.map((point, index) => <text
+            key={`uploaded-month-${point.month}`}
+            x={x(index)}
+            y="222"
+            textAnchor="middle"
+            className="chart-label"
+          >{point.month}</text>)}
+        </svg>
+      </div>
+      <div className="chart-note">
+        <span className="note-bullet" />
+        Uploaded schedule values · Jan–Oct actuals · Nov–Dec forecast · region: {region}
+      </div>
     </section>
   );
 }

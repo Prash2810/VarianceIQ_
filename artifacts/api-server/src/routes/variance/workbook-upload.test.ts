@@ -59,26 +59,20 @@ interface UploadResponse {
   updatedAt?: string;
   reviewStatus?: string;
   comparison?: string;
-  analysis?: {
-    comparison: string;
-    total: {
-      currentFy2026Usd: number;
-      comparisonFy2026Usd: number;
-      varianceUsd: number;
-      classification: string;
-      materiality: {
-        absoluteFlag: boolean;
-        relativeFlag: boolean | null;
-        flagged: boolean;
-      };
-    };
-    byProject: Array<{
-      projectId: string;
-      currentFy2026Usd: number;
-      comparisonFy2026Usd: number;
-    }>;
-    byBuilding?: Array<{ building: string }>;
+  analysis?: ComparisonResult;
+  comparisonAnalyses?: {
+    priorMonthForecast: ComparisonResult;
+    approvedBudget: ComparisonResult;
   };
+  monthlyTrend?: Array<{
+    month: string;
+    byRegion: Array<{
+      region: string;
+      currentForecastUsd: number;
+      priorMonthForecastUsd: number;
+      approvedBudgetUsd: number;
+    }>;
+  }>;
   validation?: {
     status: string;
     sourceRowsCurrent: number;
@@ -137,6 +131,39 @@ interface UploadResponse {
     sourceRecordIds: string[];
     linkedProjectIds: string[];
   }>;
+}
+
+interface ComparisonResult {
+    comparison: string;
+    total: {
+      currentFy2026Usd: number;
+      comparisonFy2026Usd: number;
+      varianceUsd: number;
+      classification: string;
+      materiality: {
+        absoluteFlag: boolean;
+        relativeFlag: boolean | null;
+        flagged: boolean;
+      };
+    };
+    byProject: Array<{
+      projectId: string;
+      currentFy2026Usd: number;
+      comparisonFy2026Usd: number;
+    }>;
+    byBuilding?: Array<{ building: string }>;
+    byRegion?: Array<{ region: string; varianceUsd: number }>;
+    byAnalystCategory?: Array<{
+      analystCategory: string;
+      currentFy2026Usd: number;
+      comparisonFy2026Usd: number;
+      varianceUsd: number;
+    }>;
+    byRegionAndAnalystCategory?: Array<{
+      region: string;
+      analystCategory: string;
+      varianceUsd: number;
+    }>;
 }
 
 async function getAvailablePort(): Promise<number> {
@@ -250,6 +277,31 @@ function monthlySum(
   }, 0);
 }
 
+function monthlySourceTotalByRegion(
+  workbook: ExcelJS.Workbook,
+  sheetNames: readonly string[],
+  region: string,
+  month: string,
+): number {
+  return sheetNames.reduce((scheduleTotal, sheetName) => {
+    const worksheet = workbook.getWorksheet(sheetName);
+    if (!worksheet) throw new Error(`Test fixture is missing ${sheetName}.`);
+    const regionColumn = columnNumber(worksheet, "Region");
+    const monthColumn = columnNumber(worksheet, month);
+    let total = scheduleTotal;
+    for (let rowNumber = 2; rowNumber <= worksheet.rowCount; rowNumber += 1) {
+      const row = worksheet.getRow(rowNumber);
+      if (row.getCell(regionColumn).value !== region) continue;
+      const value = row.getCell(monthColumn).value;
+      if (typeof value !== "number") {
+        throw new Error(`${sheetName}.${month} is not numeric in the fixture.`);
+      }
+      total += value;
+    }
+    return total;
+  }, 0);
+}
+
 before(async () => {
   referenceWorkbook = await readFile(REFERENCE_PATH);
   const port = await getAvailablePort();
@@ -313,6 +365,81 @@ test("analyzes the exact v3 workbook against the prior-month forecast", async ()
   assert.equal(body.analysis?.total.classification, "Unfavourable");
   assert.equal(body.analysis?.total.materiality.absoluteFlag, false);
   assert.equal(body.analysis?.total.materiality.relativeFlag, false);
+  assert.equal(
+    body.comparisonAnalyses?.priorMonthForecast.total.varianceUsd,
+    5_400.15,
+  );
+  assert.equal(
+    body.comparisonAnalyses?.approvedBudget.total.varianceUsd,
+    -32_550.26,
+  );
+  assert.equal(
+    body.comparisonAnalyses?.approvedBudget.byAnalystCategory?.length,
+    6,
+  );
+  assert.ok(
+    (body.comparisonAnalyses?.approvedBudget.byRegionAndAnalystCategory?.length ?? 0) >
+      0 &&
+      (body.comparisonAnalyses?.approvedBudget.byRegionAndAnalystCategory?.length ?? 0) <=
+        18,
+  );
+  assert.equal(body.monthlyTrend?.length, 12);
+  assert.deepEqual(
+    body.monthlyTrend?.map((point) => point.month),
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  );
+  assert.ok(body.monthlyTrend?.every((point) => point.byRegion.length === 3));
+  const monthlyTotal = (
+    key: "currentForecastUsd" | "priorMonthForecastUsd" | "approvedBudgetUsd",
+  ) =>
+    Math.round(
+      (body.monthlyTrend?.reduce(
+        (yearTotal, point) =>
+          yearTotal +
+          point.byRegion.reduce((monthTotal, group) => monthTotal + group[key], 0),
+        0,
+      ) ?? 0) * 100,
+    ) / 100;
+  assert.equal(monthlyTotal("currentForecastUsd"), 2_370_946.29);
+  assert.equal(monthlyTotal("priorMonthForecastUsd"), 2_365_546.14);
+  assert.equal(monthlyTotal("approvedBudgetUsd"), 2_403_496.55);
+  const sourceWorkbook = await readWorkbook();
+  const sourceSchedules = {
+    current: ["AS1_Current", "AS2_Current", "AS3_Current"],
+    prior: ["AS1_Prior", "AS2_Prior", "AS3_Prior"],
+    budget: ["Budget_AS1", "Budget_AS2", "Budget_AS3"],
+  } as const;
+  for (const point of body.monthlyTrend ?? []) {
+    for (const group of point.byRegion) {
+      assert.equal(
+        Math.round(group.currentForecastUsd * 100),
+        Math.round(monthlySourceTotalByRegion(
+          sourceWorkbook,
+          sourceSchedules.current,
+          group.region,
+          point.month,
+        ) * 100),
+      );
+      assert.equal(
+        Math.round(group.priorMonthForecastUsd * 100),
+        Math.round(monthlySourceTotalByRegion(
+          sourceWorkbook,
+          sourceSchedules.prior,
+          group.region,
+          point.month,
+        ) * 100),
+      );
+      assert.equal(
+        Math.round(group.approvedBudgetUsd * 100),
+        Math.round(monthlySourceTotalByRegion(
+          sourceWorkbook,
+          sourceSchedules.budget,
+          group.region,
+          point.month,
+        ) * 100),
+      );
+    }
+  }
   assert.equal(body.validation?.sourceRowsCurrent, 77);
   assert.equal(body.validation?.analysisRecords, 73);
   assert.equal(body.validation?.farAssetsMerged, 4);
@@ -400,6 +527,9 @@ test("saved submission reloads sanitized aggregates and honest review status", a
   assert.equal(saved.comparison, uploadBody.comparison);
   assert.equal(saved.analysis?.total.currentFy2026Usd, 2_370_946.29);
   assert.equal(saved.reviewStatus, "pending_unreviewed");
+  assert.equal(saved.comparisonAnalyses?.priorMonthForecast.total.varianceUsd, 5_400.15);
+  assert.equal(saved.comparisonAnalyses?.approvedBudget.total.varianceUsd, -32_550.26);
+  assert.equal(saved.monthlyTrend?.length, 12);
   assert.equal(saved.analysis?.byProject.length, 0);
   assert.equal(saved.recordLineage?.length, 0);
   assert.ok(
@@ -419,7 +549,30 @@ test("saved submission reloads sanitized aggregates and honest review status", a
     /PRJ005|AS1[-_]ASSET/i,
   );
   assert.deepEqual(savedRecord?.analysisResult.analysis.byProject, []);
+  assert.deepEqual(
+    savedRecord?.analysisResult.comparisonAnalyses.priorMonthForecast.byProject,
+    [],
+  );
+  assert.equal(savedRecord?.analysisResult.monthlyTrend.length, 12);
   assert.deepEqual(savedRecord?.analysisResult.recordLineage, []);
+});
+
+test("requires the source workbook when an older saved row lacks new aggregates", async () => {
+  const uploadResponse = await postWorkbook(referenceWorkbook);
+  assert.equal(uploadResponse.status, 200);
+  assert.ok(savedRecord);
+  const legacyPayload = {
+    ...savedRecord.analysisResult,
+    comparisonAnalyses: undefined,
+    monthlyTrend: undefined,
+  } as unknown as WorkbookSubmissionRecord["analysisResult"];
+  savedRecord = { ...savedRecord, analysisResult: legacyPayload };
+
+  const response = await fetch(`${apiUrl}/api/variance/workbook/latest`);
+  const body = await readBody(response);
+  assert.equal(response.status, 409);
+  assert.equal(body.code, "WORKBOOK_REANALYSIS_REQUIRED");
+  assert.match(body.error ?? "", /original workbook is not stored/i);
 });
 
 test("persistence read and write failures return safe unavailable responses", async () => {
@@ -459,7 +612,7 @@ test("reports a hard failure when a Control_Summary dollar control differs", asy
   );
 });
 
-test("analyzes the selected approved-budget comparison only", async () => {
+test("builds both comparisons and selects the approved-budget view", async () => {
   const response = await postWorkbook(
     referenceWorkbook,
     "Current Forecast vs Approved Budget",
@@ -477,6 +630,23 @@ test("analyzes the selected approved-budget comparison only", async () => {
   assert.equal(body.analysis?.total.classification, "Favourable");
   assert.equal(body.analysis?.total.materiality.absoluteFlag, true);
   assert.equal(body.analysis?.total.materiality.relativeFlag, false);
+  assert.equal(
+    body.comparisonAnalyses?.priorMonthForecast.total.varianceUsd,
+    5_400.15,
+  );
+  assert.equal(
+    body.comparisonAnalyses?.approvedBudget.total.varianceUsd,
+    -32_550.26,
+  );
+  assert.equal(
+    body.monthlyTrend?.reduce(
+      (sum, point) =>
+        sum +
+        point.byRegion.reduce((monthTotal, group) => monthTotal + group.approvedBudgetUsd, 0),
+      0,
+    ),
+    2_403_496.55,
+  );
 });
 
 test("merges each partial-capitalization FAR asset into exactly one project", async () => {

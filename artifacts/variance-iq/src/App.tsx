@@ -23,7 +23,7 @@ import {
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { RegionChart, TrendChart, VarianceBridge } from '@/components/VarianceCharts';
+import { RegionChart, TrendChart, UploadedTrendChart, VarianceBridge } from '@/components/VarianceCharts';
 import { VarianceCommentaryPanel } from '@/components/VarianceCommentaryPanel';
 import {
   auditRows,
@@ -41,8 +41,12 @@ import {
   type VarianceComparison,
 } from '@/data/sampleData';
 import {
+  getUploadedOverviewModel,
+} from '@/data/workbookOverview';
+import {
   getOverviewComparison,
   getOverviewDataSource,
+  isOverviewComparisonDisabled,
   initialWorkbookSessionState,
   workbookSessionReducer,
   type WorkbookSessionState,
@@ -86,6 +90,17 @@ const fmtMillions = (amount: number) => `${amount < 0 ? '−' : ''}$${(Math.abs(
 const fmtVarianceMillions = (amount: number) => `${amount > 0 ? '+' : amount < 0 ? '−' : ''}$${(Math.abs(amount) / 1_000_000).toFixed(2)}M`;
 const fmtExactUSD = (amount: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
 const filteredByRegion = <T extends { region: Region }>(rows: T[], region: Region | 'All regions') => region === 'All regions' ? rows : rows.filter((row) => row.region === region);
+
+function getApiErrorMessage(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object' || !('data' in error)) return undefined;
+  const data = error.data;
+  return data &&
+    typeof data === 'object' &&
+    'error' in data &&
+    typeof data.error === 'string'
+    ? data.error
+    : undefined;
+}
 
 const uploadFormSchema = z.object({
   workbook: z.instanceof(File, { message: 'Choose an .xlsx workbook to continue.' })
@@ -187,8 +202,9 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
     return <main className="role-screen"><section className="role-pick" role="alert" data-testid="persistence-unavailable">
       <span className="eyebrow">SAVED WORKBOOK UNAVAILABLE</span>
       <h2>Saved results could not be loaded</h2>
-      <p>Persistent storage is unavailable. Sample figures are hidden until the saved workbook state can be confirmed.</p>
+       <p>{session.errorMessage ?? 'Persistent storage is unavailable. Sample figures are hidden until the saved workbook state can be confirmed.'}</p>
       <div className="uploaded-overview-actions">
+         <Link href="/analyst/upload" className="button-primary" data-testid="button-reanalyze-saved-workbook">Upload workbook to refresh saved results</Link>
         <button className="button-primary" onClick={retryLatestSubmission} data-testid="button-retry-saved-results">Retry</button>
         <button className="button-outline" onClick={() => setLocation('/')} data-testid="button-back-to-workspace-selection">Workspace selection</button>
       </div>
@@ -220,7 +236,7 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
           <div className="global-filters">
             <div className="filter-group"><label htmlFor="region-filter"><Filter size={14} /> REGION</label><select id="region-filter" value={region} onChange={(event) => setRegion(event.target.value as Region | 'All regions')} data-testid="select-region-filter"><option>All regions</option><option>Americas</option><option>EMEA</option><option>APAC</option></select></div>
             <div className="filter-separator" />
-            <div className="filter-group comparison-filter"><label htmlFor="comparison-filter">COMPARE</label><select id="comparison-filter" value={displayedComparison} disabled={uploadedOverview} title={uploadedOverview ? 'This workbook was analyzed using the selected comparison. Choose another comparison on Upload Workbook and analyze again.' : undefined} onChange={(event) => setComparison(event.target.value as VarianceComparison)} data-testid="select-comparison"><option>{COMPARISON_OPTIONS[0]}</option><option>{COMPARISON_OPTIONS[1]}</option></select></div>
+            <div className="filter-group comparison-filter"><label htmlFor="comparison-filter">COMPARE</label><select id="comparison-filter" value={displayedComparison} disabled={isOverviewComparisonDisabled(session)} onChange={(event) => setComparison(event.target.value as VarianceComparison)} data-testid="select-comparison" aria-label="Compare uploaded FY2026 results"><option>{COMPARISON_OPTIONS[0]}</option><option>{COMPARISON_OPTIONS[1]}</option></select></div>
             <div className="filter-context"><span className="filter-context-dot" /> Currency <strong>USD</strong><span className="filter-context-divider" /> Period <strong>FY2026</strong></div>
           </div>
           <PageContent page={page} role={role} region={region} comparison={displayedComparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} setComparison={setComparison} uploadedResult={uploadedResult} setUploadedResult={setUploadedResult} markPersistenceUnavailable={markPersistenceUnavailable} />
@@ -287,6 +303,7 @@ function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onReg
     return <UploadedWorkbookOverview
       role={role}
       region={region}
+      comparison={comparison}
       result={uploadedResult}
       activeKpi={activeKpi}
       setActiveKpi={setActiveKpi}
@@ -329,17 +346,23 @@ function OverviewPage({ role, region, comparison, activeKpi, setActiveKpi, onReg
 function UploadedWorkbookOverview({
   role,
   region,
+  comparison,
   result,
   activeKpi,
   setActiveKpi,
 }: {
   role: Role;
   region: Region | 'All regions';
+  comparison: VarianceComparison;
   result: VarianceWorkbookAnalysisResponse;
   activeKpi: string | null;
   setActiveKpi: (key: string | null) => void;
 }) {
-  const analysis = result.analysis;
+  const {
+    analysis,
+    monthlyTrend: trendSeries,
+    categoryRows,
+  } = getUploadedOverviewModel(result, comparison, region);
   const roleLabel = role === 'analyst' ? 'Analyst' : 'Admin';
   const summary = region === 'All regions'
     ? analysis.total
@@ -388,10 +411,10 @@ function UploadedWorkbookOverview({
       <div>
         <div className="eyebrow">UPLOADED WORKBOOK RESULTS · SAVED</div>
         <strong>{roleLabel} Overview is using the latest saved workbook</strong>
-        <span>{result.filename} · {result.comparison} · Saved {new Date(result.createdAt).toLocaleString('en-US')} · Pending / unreviewed</span>
+        <span>{result.filename} · Viewing {comparison} · Saved {new Date(result.createdAt).toLocaleString('en-US')} · Pending / unreviewed</span>
       </div>
       <div className="uploaded-overview-actions">
-        <Link href={role === 'admin' ? '/admin/submissions' : '/analyst/upload'} className="button-outline" data-testid="link-analyze-another-comparison">{role === 'admin' ? 'View saved submission' : 'Analyze another comparison'}</Link>
+          <Link href={role === 'admin' ? '/admin/submissions' : '/analyst/upload'} className="button-outline" data-testid="link-analyze-another-comparison">{role === 'admin' ? 'View saved submission' : 'Workbook details'}</Link>
       </div>
     </section>
 
@@ -404,10 +427,11 @@ function UploadedWorkbookOverview({
     {visibleTitle && <div className="active-kpi-context" data-testid="status-kpi-filter"><span><Search size={14} /> View focus: <strong>{visibleTitle}</strong></span><button onClick={() => setActiveKpi(null)} data-testid="button-clear-kpi-filter">Clear focus <X size={13} /></button></div>}
 
     <div className="dashboard-grid uploaded-overview-grid">
-      <section className="panel chart-panel uploaded-trend-unavailable" data-testid="chart-depreciation-trend">
-        <div className="panel-heading"><div><div className="eyebrow">MONTHLY TREND · FY2026</div><h2>Depreciation trend</h2></div><span className="unit-label">Unavailable</span></div>
-        <div className="uploaded-trend-message"><Activity size={18} /><div><strong>Monthly trend unavailable</strong><span>The analysis response contains FY2026 totals, not monthly result series. No trend values are fabricated.</span></div></div>
-      </section>
+      <UploadedTrendChart
+        region={region}
+        comparison={comparison}
+        series={trendSeries}
+      />
       <section className="panel table-panel uploaded-summary-panel">
         <div className="panel-heading"><div><div className="eyebrow">UPLOADED WORKBOOK · {result.fiscalYear}</div><h2>Variance by region</h2></div><span className="unit-label">{result.comparison}</span></div>
         <div className="table-scroll scrollbar-thin"><table className="data-table uploaded-overview-table">
@@ -421,6 +445,21 @@ function UploadedWorkbookOverview({
         </table></div>
       </section>
     </div>
+
+    <section className="panel table-panel" data-testid="panel-uploaded-categories">
+      <div className="panel-heading"><div><div className="eyebrow">UPLOADED WORKBOOK · ANALYST CLASSIFICATIONS</div><h2>Variance by analyst category</h2></div><span className="unit-label">{comparison}</span></div>
+      <div className="table-scroll scrollbar-thin"><table className="data-table uploaded-overview-table" data-testid="table-uploaded-categories">
+        <thead><tr><th>ANALYST CATEGORY</th><th>CURRENT</th><th>COMPARISON</th><th>VARIANCE</th><th>CLASSIFICATION</th><th>MATERIALITY</th></tr></thead>
+        <tbody>{categoryRows.length ? categoryRows.map((item) => <tr key={`${'region' in item ? item.region : 'all'}-${item.analystCategory}`}>
+          <td><strong className="entity-name">{item.analystCategory}</strong></td>
+          <td className="mono">{fmtExactUSD(item.currentFy2026Usd)}</td>
+          <td className="mono">{fmtExactUSD(item.comparisonFy2026Usd)}</td>
+          <td className={`mono ${item.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(item.varianceUsd)}</td>
+          <td>{item.classification}</td>
+          <td>{item.materiality.flagged ? 'Flagged' : 'Not flagged'}</td>
+        </tr>) : <tr><td colSpan={6}>No uploaded category records for {region}.</td></tr>}</tbody>
+      </table></div>
+    </section>
 
     <section className="panel table-panel">
       <div className="panel-heading"><div><div className="eyebrow">UPLOADED WORKBOOK · BUILDING DETAIL</div><h2>Variance by building</h2></div><span className="unit-label">USD · FY2026</span></div>
@@ -615,7 +654,7 @@ function UploadPage({ comparison, setComparison, result, setUploadedResult, mark
           <div className="field-label">ANALYSIS SCOPE <span>Full workbook</span></div><div className="field-display"><span className="field-region-dot" /> Americas · EMEA · APAC</div>
         </div>
       </section>
-      <aside className="panel upload-guidance"><div className="guidance-mark"><BookOpenCheck size={18} /></div><div className="eyebrow">SUPPORTED TEMPLATE</div><h2>Before you begin</h2><ul><li><span>01</span><p>Use the VarianceIQ FY2026 synthetic v3 workbook with its required sheets and headers.</p></li><li><span>02</span><p>Jan–Oct values are actuals; Nov–Dec values are forecast. Blank months and unavailable formula results are rejected.</p></li><li><span>03</span><p>Analyst categories come from Project_Changes. The selected comparison is the only baseline used.</p></li></ul><div className="guidance-foot"><LockKeyhole size={14} /> Sanitized aggregates are saved; the workbook file is not retained.</div></aside>
+    <aside className="panel upload-guidance"><div className="guidance-mark"><BookOpenCheck size={18} /></div><div className="eyebrow">SUPPORTED TEMPLATE</div><h2>Before you begin</h2><ul><li><span>01</span><p>Use the VarianceIQ FY2026 synthetic v3 workbook with its required sheets and headers.</p></li><li><span>02</span><p>Jan–Oct values are actuals; Nov–Dec values are forecast. Blank months and unavailable formula results are rejected.</p></li><li><span>03</span><p>Analyst categories come from Project_Changes. Both comparison baselines and the 12 monthly points are saved; the selection sets the initial Overview view.</p></li></ul><div className="guidance-foot"><LockKeyhole size={14} /> Sanitized aggregates are saved; the workbook file is not retained.</div></aside>
     </div>
      {result ? <UploadedWorkbookResult result={result} /> : <div className="sample-notice"><ShieldCheck size={16} /><span>No saved workbook submission is available yet. Analysis will be saved to the workspace database when upload succeeds.</span></div>}
     <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">ILLUSTRATIVE SAMPLE ACTIVITY</div><h2>Latest sample submissions</h2></div><span className="sample-chip">Not uploaded results</span></div><SubmissionTable rows={submissions.slice(0, 3)} compact /></section>
@@ -705,7 +744,7 @@ function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisRe
       <div><strong>{result.validation.analysisRecords} analysis records</strong><span>{result.validation.farAssetsMerged} linked FAR assets merged · {result.validation.unlinkedAs1AssetsClassifiedFar} unlinked AS1 assets classed as FAR from the workbook's source definition</span></div>
       <div className="category-counts"><strong>Analyst category counts</strong><span>{Object.entries(result.validation.categoryCounts).map(([category, count]) => `${category}: ${count}`).join(' · ')}</span></div>
     </div>
-    <div className="uploaded-result-grid">
+    <div className="uploaded-result-grid uploaded-control-grid">
       <section className="panel table-panel">
         <div className="panel-heading"><div><div className="eyebrow">CONSOLIDATED CONTROL TOTALS</div><h2>Source schedules vs Control_Summary</h2></div><span className="unit-label">USD · FY2026</span></div>
         <div className="table-scroll scrollbar-thin"><table className="data-table upload-result-table"><thead><tr><th>CONTROL</th><th>SOURCE SCHEDULES</th><th>CONTROL SUMMARY</th><th>DIFFERENCE</th></tr></thead><tbody>
@@ -716,12 +755,6 @@ function UploadedWorkbookResult({ result }: { result: VarianceWorkbookAnalysisRe
             ['Current vs prior', reconciliation.sourceTotals.currentVsPriorUsd, reconciliation.controlTotals.currentVsPriorUsd, reconciliation.differences.currentVsPriorUsd],
             ['Current vs budget', reconciliation.sourceTotals.currentVsBudgetUsd, reconciliation.controlTotals.currentVsBudgetUsd, reconciliation.differences.currentVsBudgetUsd],
           ] as const).map(([label, source, control, difference]) => <tr key={label}><td><strong className="entity-name">{label}</strong></td><td className="mono">{formatComparison(source)}</td><td className="mono">{formatComparison(control)}</td><td className={`mono ${Math.abs(difference) <= 0.01 ? 'positive' : 'negative'}`}>{formatComparison(difference)}</td></tr>)}
-        </tbody></table></div>
-      </section>
-      <section className="panel table-panel">
-        <div className="panel-heading"><div><div className="eyebrow">BY ANALYST CATEGORY</div><h2>Selected comparison</h2></div><span className="unit-label">USD · FY2026</span></div>
-        <div className="table-scroll scrollbar-thin"><table className="data-table upload-result-table"><thead><tr><th>CATEGORY</th><th>VARIANCE</th><th>CLASSIFICATION</th><th>MATERIALITY</th></tr></thead><tbody>
-          {result.analysis.byAnalystCategory.map((row) => <tr key={row.analystCategory}><td><strong className="entity-name">{row.analystCategory}</strong></td><td className={`mono ${row.varianceUsd < 0 ? 'negative' : 'positive'}`}>{fmtVarianceUSD(row.varianceUsd)}</td><td>{row.classification}</td><td>{row.materiality.flagged ? 'Flagged' : 'Not flagged'}</td></tr>)}
         </tbody></table></div>
       </section>
     </div>
@@ -851,13 +884,16 @@ function AppRoutes() {
     initialWorkbookSessionState,
   );
   useEffect(() => {
-    if (latestSubmissionQuery.isSuccess) {
+    if (latestSubmissionQuery.isError) {
+      dispatchWorkbookSession({
+        type: 'latest-load-failed',
+        message: getApiErrorMessage(latestSubmissionQuery.error),
+      });
+    } else if (latestSubmissionQuery.isSuccess) {
       dispatchWorkbookSession({
         type: 'latest-loaded',
         result: latestSubmissionQuery.data.submission,
       });
-    } else if (latestSubmissionQuery.isError) {
-      dispatchWorkbookSession({ type: 'latest-load-failed' });
     }
   }, [
     latestSubmissionQuery.isSuccess,

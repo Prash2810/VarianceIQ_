@@ -329,10 +329,24 @@ test("preserves analyst categories and summarizes by region, building, category,
   assert.equal(summary.byRegion.length, 3);
   assert.equal(summary.byBuilding.length, 6);
   assert.equal(summary.byAnalystCategory.length, 6);
+  assert.equal(summary.byRegionAndAnalystCategory.length, 6);
   assert.equal(summary.byProject.length, 6);
   assert.deepEqual(
     summary.byAnalystCategory.map((item) => item.analystCategory),
     [...ANALYST_CATEGORIES],
+  );
+  assert.deepEqual(
+    summary.byRegionAndAnalystCategory.map(
+      (item) => `${item.region}:${item.analystCategory}`,
+    ),
+    [
+      "Americas:New Project",
+      "Americas:Scope Increase/Decrease",
+      "EMEA:Cancelled Project",
+      "EMEA:FAR",
+      "APAC:Timing Difference",
+      "APAC:Others",
+    ],
   );
 });
 

@@ -6,18 +6,20 @@ export type WorkbookSessionAction =
       type: "latest-loaded";
       result: VarianceWorkbookAnalysisResponse | null;
     }
-  | { type: "latest-load-failed" }
+  | { type: "latest-load-failed"; message?: string }
   | { type: "analysis-succeeded"; result: VarianceWorkbookAnalysisResponse }
   | { type: "persistence-failed" };
 
 export interface WorkbookSessionState {
   result: VarianceWorkbookAnalysisResponse | null;
   status: "loading" | "ready" | "unavailable";
+  errorMessage: string | null;
 }
 
 export const initialWorkbookSessionState: WorkbookSessionState = {
   result: null,
   status: "loading",
+  errorMessage: null,
 };
 
 export function workbookSessionReducer(
@@ -25,15 +27,26 @@ export function workbookSessionReducer(
   action: WorkbookSessionAction,
 ): WorkbookSessionState {
   if (action.type === "latest-loaded") {
-    return { result: action.result, status: "ready" };
+    return { result: action.result, status: "ready", errorMessage: null };
   }
   if (action.type === "latest-load-failed") {
-    return { result: null, status: "unavailable" };
+    return {
+      result: null,
+      status: "unavailable",
+      errorMessage: action.message ?? null,
+    };
   }
   if (action.type === "analysis-succeeded") {
-    return { result: action.result, status: "ready" };
+    return { result: action.result, status: "ready", errorMessage: null };
   }
-  return state.result ? state : { result: null, status: "unavailable" };
+  return state.result
+    ? state
+    : {
+        result: null,
+        status: "unavailable",
+        errorMessage:
+          "The workbook could not be saved because persistent storage is unavailable.",
+      };
 }
 
 export function getOverviewDataSource(
@@ -48,7 +61,13 @@ export function getOverviewComparison(
   state: WorkbookSessionState,
   selectedComparison: VarianceComparison,
 ): VarianceComparison {
-  return getOverviewDataSource(state) === "uploaded"
-    ? state.result!.comparison
-    : selectedComparison;
+  return state.status === "ready"
+    ? selectedComparison
+    : state.result?.comparison ?? selectedComparison;
+}
+
+export function isOverviewComparisonDisabled(
+  state: WorkbookSessionState,
+): boolean {
+  return state.status !== "ready";
 }

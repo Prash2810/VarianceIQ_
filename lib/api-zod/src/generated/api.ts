@@ -151,6 +151,23 @@ export const AnalyzeVarianceResponse = zod.object({
 }).and(zod.object({
   "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
 }))),
+  "byRegionAndAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
   "byProject": zod.array(zod.object({
   "currentFy2026Usd": zod.number(),
   "comparisonFy2026Usd": zod.number(),
@@ -183,6 +200,12 @@ export const AnalyzeVarianceWorkbookBody = zod.object({
   "file": zod.instanceof(Blob).or(zod.string()),
   "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget'])
 })
+
+export const analyzeVarianceWorkbookResponseOneMonthlyTrendItemByRegionMin = 3;
+export const analyzeVarianceWorkbookResponseOneMonthlyTrendItemByRegionMax = 3;
+
+export const analyzeVarianceWorkbookResponseOneMonthlyTrendMin = 12;
+export const analyzeVarianceWorkbookResponseOneMonthlyTrendMax = 12;
 
 export const analyzeVarianceWorkbookResponseTwoFilenameMax = 255;
 
@@ -258,6 +281,23 @@ export const AnalyzeVarianceWorkbookResponse = zod.object({
 }).and(zod.object({
   "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
 }))),
+  "byRegionAndAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
   "byProject": zod.array(zod.object({
   "currentFy2026Usd": zod.number(),
   "comparisonFy2026Usd": zod.number(),
@@ -279,6 +319,223 @@ export const AnalyzeVarianceWorkbookResponse = zod.object({
   "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
 })))
 }),
+  "comparisonAnalyses": zod.object({
+  "priorMonthForecast": zod.object({
+  "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget']),
+  "total": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}),
+  "byRegion": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC'])
+}))),
+  "byBuilding": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string()
+}))),
+  "byAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
+  "byRegionAndAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
+  "byProject": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "projectId": zod.string(),
+  "project": zod.string(),
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string(),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+})))
+}),
+  "approvedBudget": zod.object({
+  "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget']),
+  "total": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}),
+  "byRegion": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC'])
+}))),
+  "byBuilding": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string()
+}))),
+  "byAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
+  "byRegionAndAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
+  "byProject": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "projectId": zod.string(),
+  "project": zod.string(),
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string(),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+})))
+})
+}),
+  "monthlyTrend": zod.array(zod.object({
+  "month": zod.enum(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']),
+  "byRegion": zod.array(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "currentForecastUsd": zod.number(),
+  "priorMonthForecastUsd": zod.number(),
+  "approvedBudgetUsd": zod.number()
+})).min(analyzeVarianceWorkbookResponseOneMonthlyTrendItemByRegionMin).max(analyzeVarianceWorkbookResponseOneMonthlyTrendItemByRegionMax)
+})).min(analyzeVarianceWorkbookResponseOneMonthlyTrendMin).max(analyzeVarianceWorkbookResponseOneMonthlyTrendMax),
   "validation": zod.object({
   "status": zod.enum(['PASS', 'WARNING']),
   "validatedSheetCount": zod.int(),
@@ -402,6 +659,12 @@ export const AnalyzeVarianceWorkbookResponse = zod.object({
  * Returns the latest sanitized deterministic workbook analysis, or a null submission when no workbook has been saved.
  * @summary Retrieve the latest saved workbook analysis
  */
+export const getLatestVarianceWorkbookSubmissionResponseSubmissionOneOneMonthlyTrendItemByRegionMin = 3;
+export const getLatestVarianceWorkbookSubmissionResponseSubmissionOneOneMonthlyTrendItemByRegionMax = 3;
+
+export const getLatestVarianceWorkbookSubmissionResponseSubmissionOneOneMonthlyTrendMin = 12;
+export const getLatestVarianceWorkbookSubmissionResponseSubmissionOneOneMonthlyTrendMax = 12;
+
 export const getLatestVarianceWorkbookSubmissionResponseSubmissionOneTwoFilenameMax = 255;
 
 
@@ -477,6 +740,23 @@ export const GetLatestVarianceWorkbookSubmissionResponse = zod.object({
 }).and(zod.object({
   "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
 }))),
+  "byRegionAndAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
   "byProject": zod.array(zod.object({
   "currentFy2026Usd": zod.number(),
   "comparisonFy2026Usd": zod.number(),
@@ -498,6 +778,223 @@ export const GetLatestVarianceWorkbookSubmissionResponse = zod.object({
   "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
 })))
 }),
+  "comparisonAnalyses": zod.object({
+  "priorMonthForecast": zod.object({
+  "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget']),
+  "total": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}),
+  "byRegion": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC'])
+}))),
+  "byBuilding": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string()
+}))),
+  "byAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
+  "byRegionAndAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
+  "byProject": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "projectId": zod.string(),
+  "project": zod.string(),
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string(),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+})))
+}),
+  "approvedBudget": zod.object({
+  "comparison": zod.enum(['Current Forecast vs Prior Month Forecast', 'Current Forecast vs Approved Budget']),
+  "total": zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}),
+  "byRegion": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC'])
+}))),
+  "byBuilding": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string()
+}))),
+  "byAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
+  "byRegionAndAnalystCategory": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+}))),
+  "byProject": zod.array(zod.object({
+  "currentFy2026Usd": zod.number(),
+  "comparisonFy2026Usd": zod.number(),
+  "varianceUsd": zod.number(),
+  "classification": zod.enum(['Unfavourable', 'Favourable', 'No movement']),
+  "relativeVariancePercent": zod.number().nullable(),
+  "materiality": zod.object({
+  "absoluteThresholdUsd": zod.number(),
+  "relativeThresholdPercent": zod.number(),
+  "absoluteFlag": zod.boolean(),
+  "relativeFlag": zod.boolean().nullable(),
+  "flagged": zod.boolean()
+})
+}).and(zod.object({
+  "projectId": zod.string(),
+  "project": zod.string(),
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "building": zod.string(),
+  "analystCategory": zod.enum(['New Project', 'Cancelled Project', 'Timing Difference', 'Scope Increase/Decrease', 'FAR', 'Others'])
+})))
+})
+}),
+  "monthlyTrend": zod.array(zod.object({
+  "month": zod.enum(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']),
+  "byRegion": zod.array(zod.object({
+  "region": zod.enum(['Americas', 'EMEA', 'APAC']),
+  "currentForecastUsd": zod.number(),
+  "priorMonthForecastUsd": zod.number(),
+  "approvedBudgetUsd": zod.number()
+})).min(getLatestVarianceWorkbookSubmissionResponseSubmissionOneOneMonthlyTrendItemByRegionMin).max(getLatestVarianceWorkbookSubmissionResponseSubmissionOneOneMonthlyTrendItemByRegionMax)
+})).min(getLatestVarianceWorkbookSubmissionResponseSubmissionOneOneMonthlyTrendMin).max(getLatestVarianceWorkbookSubmissionResponseSubmissionOneOneMonthlyTrendMax),
   "validation": zod.object({
   "status": zod.enum(['PASS', 'WARNING']),
   "validatedSheetCount": zod.int(),

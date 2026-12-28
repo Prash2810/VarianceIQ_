@@ -30,7 +30,7 @@ VarianceIQ analyzes FY2026 depreciation variances from validated workbooks and s
 
 ## Architecture decisions
 
-- Workbook calculations remain deterministic; only validated aggregate results are persisted.
+- Workbook calculations remain deterministic; validated aggregates persist both supported comparisons, region/category groupings, and schedule-derived monthly trend points.
 - The latest saved submission is shared across the Analyst and Admin demo workspaces; there is no user-level authentication or submission isolation.
 - Raw workbooks, project/asset identifiers, project rows, and source lineage are not stored. Persisted building summaries use anonymous labels.
 - Saved records remain pending/unreviewed because no approval workflow is implemented.

@@ -36,7 +36,8 @@ import type {
   VarianceWorkbookAnalysisResponse,
   VarianceWorkbookUploadError,
   VarianceWorkbookUploadInput,
-  WorkbookPersistenceError
+  WorkbookPersistenceError,
+  WorkbookReanalysisRequired
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -389,7 +390,7 @@ export const getGetLatestVarianceWorkbookSubmissionQueryKey = () => {
     }
 
 
-export const getGetLatestVarianceWorkbookSubmissionQueryOptions = <TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<ApiError | WorkbookPersistenceError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetLatestVarianceWorkbookSubmissionQueryOptions = <TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<WorkbookReanalysisRequired | ApiError | WorkbookPersistenceError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -408,14 +409,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetLatestVarianceWorkbookSubmissionQueryResult = NonNullable<Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>>
-export type GetLatestVarianceWorkbookSubmissionQueryError = ErrorType<ApiError | WorkbookPersistenceError>
+export type GetLatestVarianceWorkbookSubmissionQueryError = ErrorType<WorkbookReanalysisRequired | ApiError | WorkbookPersistenceError>
 
 
 /**
  * Returns the latest sanitized deterministic workbook analysis, or a null submission when no workbook has been saved.
  * @summary Retrieve the latest saved workbook analysis
  */
-export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<ApiError | WorkbookPersistenceError>>(
+export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<WorkbookReanalysisRequired | ApiError | WorkbookPersistenceError>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>,
@@ -429,7 +430,7 @@ export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnTyp
  * Returns the latest sanitized deterministic workbook analysis, or a null submission when no workbook has been saved.
  * @summary Retrieve the latest saved workbook analysis
  */
-export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<ApiError | WorkbookPersistenceError>>(
+export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<WorkbookReanalysisRequired | ApiError | WorkbookPersistenceError>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>,
@@ -443,7 +444,7 @@ export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnTyp
  * Returns the latest sanitized deterministic workbook analysis, or a null submission when no workbook has been saved.
  * @summary Retrieve the latest saved workbook analysis
  */
-export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<ApiError | WorkbookPersistenceError>>(
+export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<WorkbookReanalysisRequired | ApiError | WorkbookPersistenceError>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
@@ -451,7 +452,7 @@ export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnTyp
  * Returns the latest sanitized deterministic workbook analysis, or a null submission when no workbook has been saved.
  * @summary Retrieve the latest saved workbook analysis
  */
-export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<ApiError | WorkbookPersistenceError>>(
+export function useGetLatestVarianceWorkbookSubmission<TData = Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError = ErrorType<WorkbookReanalysisRequired | ApiError | WorkbookPersistenceError>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLatestVarianceWorkbookSubmission>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {

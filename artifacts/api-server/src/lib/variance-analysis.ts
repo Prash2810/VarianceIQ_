@@ -88,6 +88,11 @@ export interface CategoryVarianceResult extends VarianceMeasure {
   analystCategory: AnalystCategory;
 }
 
+export interface RegionCategoryVarianceResult extends VarianceMeasure {
+  region: VarianceRegion;
+  analystCategory: AnalystCategory;
+}
+
 export interface ProjectVarianceResult extends VarianceMeasure {
   projectId: string;
   project: string;
@@ -102,6 +107,7 @@ export interface ComparisonAnalysisResult {
   byRegion: RegionVarianceResult[];
   byBuilding: BuildingVarianceResult[];
   byAnalystCategory: CategoryVarianceResult[];
+  byRegionAndAnalystCategory: RegionCategoryVarianceResult[];
   byProject: ProjectVarianceResult[];
 }
 
@@ -498,6 +504,34 @@ function buildComparisonResult(
         ANALYST_CATEGORIES.indexOf(right.analystCategory),
     );
 
+  const regionCategoryGroups = groupBy(
+    entries,
+    (entry) =>
+      `${entry.project.region}\u0000${entry.project.analystCategory}`,
+  );
+  const byRegionAndAnalystCategory = [...regionCategoryGroups.entries()]
+    .map(([key, group]) => {
+      const [region, analystCategory] = key.split("\u0000") as [
+        VarianceRegion,
+        AnalystCategory,
+      ];
+      return {
+        region,
+        analystCategory,
+        ...getMeasure(
+          sumTotals(group.map(asTotals)),
+          thresholds,
+          absoluteThresholdCents,
+        ),
+      };
+    })
+    .sort(
+      (left, right) =>
+        compareRegions(left.region, right.region) ||
+        ANALYST_CATEGORIES.indexOf(left.analystCategory) -
+          ANALYST_CATEGORIES.indexOf(right.analystCategory),
+    );
+
   const byProject = entries
     .map(({ project, ...totals }) => ({
       projectId: project.projectId,
@@ -525,6 +559,7 @@ function buildComparisonResult(
     byRegion,
     byBuilding,
     byAnalystCategory,
+    byRegionAndAnalystCategory,
     byProject,
   };
 }
