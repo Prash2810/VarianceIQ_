@@ -1,8 +1,15 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
+import {
+  createVarianceRouter,
+  type VarianceAnalyzer,
+} from "./variance/analyze";
 
-const router: IRouter = Router();
+export function createRouter(varianceAnalyzer?: VarianceAnalyzer): IRouter {
+  const router: IRouter = Router();
 
-router.use(healthRouter);
+  router.use(healthRouter);
+  router.use(createVarianceRouter(varianceAnalyzer));
 
-export default router;
+  return router;
+}

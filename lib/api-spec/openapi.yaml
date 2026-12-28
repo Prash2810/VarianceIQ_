@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: variance
+    description: Deterministic depreciation variance analysis
 paths:
   /healthz:
     get:
@@ -24,6 +26,49 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /variance/analyze:
+    post:
+      operationId: analyzeVariance
+      tags: [variance]
+      summary: Analyze FY2026 depreciation variance
+      description: Calculates one selected comparison from supplied monthly values. It does not process workbooks, persist data, or use AI.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VarianceAnalysisInput"
+      responses:
+        "200":
+          description: Deterministic FY2026 comparison analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceAnalysisResponse"
+        "400":
+          description: Invalid request or financial input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: Request body exceeds the configured size limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: Request content type must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: Unexpected internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +78,264 @@ components:
           type: string
       required:
         - status
+    VarianceAnalysisInput:
+      type: object
+      additionalProperties: false
+      properties:
+        comparison:
+          $ref: "#/components/schemas/VarianceComparison"
+        projects:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/VarianceProjectInput"
+        materiality:
+          $ref: "#/components/schemas/MaterialityInput"
+      required:
+        - comparison
+        - projects
+    VarianceProjectInput:
+      type: object
+      additionalProperties: false
+      properties:
+        projectId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        project:
+          type: string
+          minLength: 1
+          maxLength: 200
+        region:
+          $ref: "#/components/schemas/VarianceRegion"
+        building:
+          type: string
+          minLength: 1
+          maxLength: 200
+        analystCategory:
+          $ref: "#/components/schemas/AnalystCategory"
+        current:
+          $ref: "#/components/schemas/CurrentFy2026Input"
+        comparisonMonthlyValues:
+          type: array
+          minItems: 12
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/UsdAmount"
+      required:
+        - projectId
+        - project
+        - region
+        - building
+        - analystCategory
+        - current
+        - comparisonMonthlyValues
+    CurrentFy2026Input:
+      type: object
+      additionalProperties: false
+      properties:
+        actualsJanOct:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/UsdAmount"
+        forecastNovDec:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/UsdAmount"
+      required:
+        - actualsJanOct
+        - forecastNovDec
+    MaterialityInput:
+      type: object
+      additionalProperties: false
+      properties:
+        absoluteUsd:
+          type: number
+          minimum: 0
+          maximum: 90071992547409.91
+          multipleOf: 0.01
+        relativePercent:
+          type: number
+          minimum: 0
+          maximum: 1.7976931348623157e+308
+    UsdAmount:
+      type: number
+      minimum: -90071992547409.91
+      maximum: 90071992547409.91
+      multipleOf: 0.01
+    VarianceComparison:
+      type: string
+      enum:
+        - Current Forecast vs Prior Month Forecast
+        - Current Forecast vs Approved Budget
+    VarianceRegion:
+      type: string
+      enum:
+        - Americas
+        - EMEA
+        - APAC
+    AnalystCategory:
+      type: string
+      enum:
+        - New Project
+        - Cancelled Project
+        - Timing Difference
+        - Scope Increase/Decrease
+        - FAR
+        - Others
+    VarianceClassification:
+      type: string
+      enum:
+        - Unfavourable
+        - Favourable
+        - No movement
+    MaterialityResult:
+      type: object
+      properties:
+        absoluteThresholdUsd:
+          type: number
+        relativeThresholdPercent:
+          type: number
+        absoluteFlag:
+          type: boolean
+        relativeFlag:
+          type: [boolean, "null"]
+        flagged:
+          type: boolean
+      required:
+        - absoluteThresholdUsd
+        - relativeThresholdPercent
+        - absoluteFlag
+        - relativeFlag
+        - flagged
+    VarianceMeasure:
+      type: object
+      properties:
+        currentFy2026Usd:
+          type: number
+        comparisonFy2026Usd:
+          type: number
+        varianceUsd:
+          type: number
+        classification:
+          $ref: "#/components/schemas/VarianceClassification"
+        relativeVariancePercent:
+          type: [number, "null"]
+        materiality:
+          $ref: "#/components/schemas/MaterialityResult"
+      required:
+        - currentFy2026Usd
+        - comparisonFy2026Usd
+        - varianceUsd
+        - classification
+        - relativeVariancePercent
+        - materiality
+    RegionVarianceResult:
+      allOf:
+        - $ref: "#/components/schemas/VarianceMeasure"
+        - type: object
+          properties:
+            region:
+              $ref: "#/components/schemas/VarianceRegion"
+          required: [region]
+    BuildingVarianceResult:
+      allOf:
+        - $ref: "#/components/schemas/VarianceMeasure"
+        - type: object
+          properties:
+            region:
+              $ref: "#/components/schemas/VarianceRegion"
+            building:
+              type: string
+          required: [region, building]
+    CategoryVarianceResult:
+      allOf:
+        - $ref: "#/components/schemas/VarianceMeasure"
+        - type: object
+          properties:
+            analystCategory:
+              $ref: "#/components/schemas/AnalystCategory"
+          required: [analystCategory]
+    ProjectVarianceResult:
+      allOf:
+        - $ref: "#/components/schemas/VarianceMeasure"
+        - type: object
+          properties:
+            projectId:
+              type: string
+            project:
+              type: string
+            region:
+              $ref: "#/components/schemas/VarianceRegion"
+            building:
+              type: string
+            analystCategory:
+              $ref: "#/components/schemas/AnalystCategory"
+          required:
+            - projectId
+            - project
+            - region
+            - building
+            - analystCategory
+    ComparisonAnalysisResult:
+      type: object
+      properties:
+        comparison:
+          $ref: "#/components/schemas/VarianceComparison"
+        total:
+          $ref: "#/components/schemas/VarianceMeasure"
+        byRegion:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegionVarianceResult"
+        byBuilding:
+          type: array
+          items:
+            $ref: "#/components/schemas/BuildingVarianceResult"
+        byAnalystCategory:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryVarianceResult"
+        byProject:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectVarianceResult"
+      required:
+        - comparison
+        - total
+        - byRegion
+        - byBuilding
+        - byAnalystCategory
+        - byProject
+    VarianceAnalysisResponse:
+      type: object
+      properties:
+        fiscalYear:
+          type: integer
+          enum: [2026]
+        currency:
+          type: string
+          enum: [USD]
+        result:
+          $ref: "#/components/schemas/ComparisonAnalysisResult"
+      required:
+        - fiscalYear
+        - currency
+        - result
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+        details:
+          type: array
+          items:
+            type: string
+      required:
+        - error
 

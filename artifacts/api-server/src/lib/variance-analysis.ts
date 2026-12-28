@@ -42,6 +42,12 @@ export interface DepreciationProjectInput {
   comparisons: Record<VarianceComparison, readonly number[]>;
 }
 
+export interface DepreciationProjectComparisonInput
+  extends Omit<DepreciationProjectInput, "comparisons"> {
+  /** Twelve monthly values for the one selected comparison. */
+  comparisonMonthlyValues: readonly number[];
+}
+
 export interface MaterialityThresholds {
   absoluteUsd: number;
   relativePercent: number;
@@ -128,9 +134,9 @@ export class VarianceAnalysisInputError extends Error {
 }
 
 interface ValidatedProject {
-  input: DepreciationProjectInput;
+  project: Omit<DepreciationProjectInput, "comparisons">;
   currentCents: number;
-  comparisonCents: Record<VarianceComparison, number>;
+  comparisonCents: Partial<Record<VarianceComparison, number>>;
 }
 
 interface InternalTotals {
@@ -239,6 +245,7 @@ function validateMateriality(
 function validateProject(
   value: unknown,
   index: number,
+  requiredComparisons: readonly VarianceComparison[],
 ): ValidatedProject {
   const prefix = `projects[${index}]`;
   if (!isRecord(value)) {
@@ -280,20 +287,20 @@ function validateProject(
 
   const suppliedComparisons = Object.keys(value.comparisons);
   if (
-    suppliedComparisons.length !== VARIANCE_COMPARISONS.length ||
+    suppliedComparisons.length !== requiredComparisons.length ||
     suppliedComparisons.some(
       (comparison) =>
-        !VARIANCE_COMPARISONS.includes(comparison as VarianceComparison),
+        !requiredComparisons.includes(comparison as VarianceComparison),
     )
   ) {
     fail(
       "MISSING_DATA",
-      `${prefix}.comparisons must contain exactly the two supported comparison options.`,
+      `${prefix}.comparisons must contain exactly the selected comparison values.`,
     );
   }
 
-  const comparisonCents = {} as Record<VarianceComparison, number>;
-  for (const comparison of VARIANCE_COMPARISONS) {
+  const comparisonCents: Partial<Record<VarianceComparison, number>> = {};
+  for (const comparison of requiredComparisons) {
     const monthlyValues = validateMonthArray(
       value.comparisons[comparison],
       12,
@@ -305,7 +312,7 @@ function validateProject(
     );
   }
 
-  const input: DepreciationProjectInput = {
+  const projectDetails: Omit<DepreciationProjectInput, "comparisons"> = {
     projectId,
     project,
     region: value.region as VarianceRegion,
@@ -315,13 +322,9 @@ function validateProject(
       actualsJanOct: value.current.actualsJanOct as readonly number[],
       forecastNovDec: value.current.forecastNovDec as readonly number[],
     },
-    comparisons: value.comparisons as Record<
-      VarianceComparison,
-      readonly number[]
-    >,
   };
 
-  return { input, currentCents, comparisonCents };
+  return { project: projectDetails, currentCents, comparisonCents };
 }
 
 function getMeasure(
@@ -397,6 +400,135 @@ function compareRegions(left: VarianceRegion, right: VarianceRegion): number {
   return VARIANCE_REGIONS.indexOf(left) - VARIANCE_REGIONS.indexOf(right);
 }
 
+function validateProjects(
+  projects: readonly unknown[],
+  requiredComparisons: readonly VarianceComparison[],
+): ValidatedProject[] {
+  if (!Array.isArray(projects) || projects.length === 0) {
+    fail("EMPTY_INPUT", "At least one complete project input is required.");
+  }
+
+  const seenProjectIds = new Set<string>();
+  return projects.map((project, index) => {
+    const validated = validateProject(project, index, requiredComparisons);
+    if (seenProjectIds.has(validated.project.projectId)) {
+      fail(
+        "INVALID_INPUT",
+        `Duplicate projectId "${validated.project.projectId}" would double-count a project.`,
+      );
+    }
+    seenProjectIds.add(validated.project.projectId);
+    return validated;
+  });
+}
+
+function buildComparisonResult(
+  validatedProjects: readonly ValidatedProject[],
+  comparison: VarianceComparison,
+  thresholds: MaterialityThresholds,
+  absoluteThresholdCents: number,
+): ComparisonAnalysisResult {
+  const entries = validatedProjects.map((validated) => {
+    const comparisonCents = validated.comparisonCents[comparison];
+    if (comparisonCents === undefined) {
+      fail("MISSING_DATA", `Missing monthly values for ${comparison}.`);
+    }
+    return {
+      project: validated.project,
+      currentCents: validated.currentCents,
+      comparisonCents,
+    };
+  });
+  const asTotals = (entry: InternalTotals): InternalTotals => ({
+    currentCents: entry.currentCents,
+    comparisonCents: entry.comparisonCents,
+  });
+
+  const regionGroups = groupBy(entries, (entry) => entry.project.region);
+  const byRegion = [...regionGroups.entries()]
+    .map(([region, group]) => ({
+      region: region as VarianceRegion,
+      ...getMeasure(
+        sumTotals(group.map(asTotals)),
+        thresholds,
+        absoluteThresholdCents,
+      ),
+    }))
+    .sort((left, right) => compareRegions(left.region, right.region));
+
+  const buildingGroups = groupBy(
+    entries,
+    (entry) => `${entry.project.region}\u0000${entry.project.building}`,
+  );
+  const byBuilding = [...buildingGroups.values()]
+    .map((group) => {
+      const first = group[0]!;
+      return {
+        region: first.project.region,
+        building: first.project.building,
+        ...getMeasure(
+          sumTotals(group.map(asTotals)),
+          thresholds,
+          absoluteThresholdCents,
+        ),
+      };
+    })
+    .sort(
+      (left, right) =>
+        compareRegions(left.region, right.region) ||
+        left.building.localeCompare(right.building),
+    );
+
+  const categoryGroups = groupBy(
+    entries,
+    (entry) => entry.project.analystCategory,
+  );
+  const byAnalystCategory = [...categoryGroups.entries()]
+    .map(([analystCategory, group]) => ({
+      analystCategory: analystCategory as AnalystCategory,
+      ...getMeasure(
+        sumTotals(group.map(asTotals)),
+        thresholds,
+        absoluteThresholdCents,
+      ),
+    }))
+    .sort(
+      (left, right) =>
+        ANALYST_CATEGORIES.indexOf(left.analystCategory) -
+        ANALYST_CATEGORIES.indexOf(right.analystCategory),
+    );
+
+  const byProject = entries
+    .map(({ project, ...totals }) => ({
+      projectId: project.projectId,
+      project: project.project,
+      region: project.region,
+      building: project.building,
+      analystCategory: project.analystCategory,
+      ...getMeasure(totals, thresholds, absoluteThresholdCents),
+    }))
+    .sort(
+      (left, right) =>
+        compareRegions(left.region, right.region) ||
+        left.building.localeCompare(right.building) ||
+        left.project.localeCompare(right.project) ||
+        left.projectId.localeCompare(right.projectId),
+    );
+
+  return {
+    comparison,
+    total: getMeasure(
+      sumTotals(entries.map(asTotals)),
+      thresholds,
+      absoluteThresholdCents,
+    ),
+    byRegion,
+    byBuilding,
+    byAnalystCategory,
+    byProject,
+  };
+}
+
 /**
  * Deterministically compares supplied FY2026 project inputs.
  *
@@ -410,24 +542,9 @@ export function analyzeDepreciationVariance(
     materiality?: Partial<MaterialityThresholds>;
   } = {},
 ): DepreciationVarianceAnalysis {
-  if (!Array.isArray(projects) || projects.length === 0) {
-    fail("EMPTY_INPUT", "At least one complete project input is required.");
-  }
-
   const { values: thresholds, absoluteCents: absoluteThresholdCents } =
     validateMateriality(options.materiality);
-  const seenProjectIds = new Set<string>();
-  const validatedProjects = projects.map((project, index) => {
-    const validated = validateProject(project, index);
-    if (seenProjectIds.has(validated.input.projectId)) {
-      fail(
-        "INVALID_INPUT",
-        `Duplicate projectId "${validated.input.projectId}" would double-count a project.`,
-      );
-    }
-    seenProjectIds.add(validated.input.projectId);
-    return validated;
-  });
+  const validatedProjects = validateProjects(projects, VARIANCE_COMPARISONS);
 
   const byComparison = {} as Record<
     VarianceComparison,
@@ -435,102 +552,12 @@ export function analyzeDepreciationVariance(
   >;
 
   for (const comparison of VARIANCE_COMPARISONS) {
-    const entries = validatedProjects.map((validated) => ({
-      project: validated.input,
-      currentCents: validated.currentCents,
-      comparisonCents: validated.comparisonCents[comparison],
-    }));
-    const asTotals = (entry: {
-      currentCents: number;
-      comparisonCents: number;
-    }): InternalTotals => ({
-      currentCents: entry.currentCents,
-      comparisonCents: entry.comparisonCents,
-    });
-
-    const regionGroups = groupBy(entries, (entry) => entry.project.region);
-    const byRegion = [...regionGroups.entries()]
-      .map(([region, group]) => ({
-        region: region as VarianceRegion,
-        ...getMeasure(
-          sumTotals(group.map(asTotals)),
-          thresholds,
-          absoluteThresholdCents,
-        ),
-      }))
-      .sort((left, right) => compareRegions(left.region, right.region));
-
-    const buildingGroups = groupBy(
-      entries,
-      (entry) => `${entry.project.region}\u0000${entry.project.building}`,
-    );
-    const byBuilding = [...buildingGroups.values()]
-      .map((group) => {
-        const first = group[0]!;
-        return {
-          region: first.project.region,
-          building: first.project.building,
-          ...getMeasure(
-            sumTotals(group.map(asTotals)),
-            thresholds,
-            absoluteThresholdCents,
-          ),
-        };
-      })
-      .sort(
-        (left, right) =>
-          compareRegions(left.region, right.region) ||
-          left.building.localeCompare(right.building),
-      );
-
-    const categoryGroups = groupBy(
-      entries,
-      (entry) => entry.project.analystCategory,
-    );
-    const byAnalystCategory = [...categoryGroups.entries()]
-      .map(([analystCategory, group]) => ({
-        analystCategory: analystCategory as AnalystCategory,
-        ...getMeasure(
-          sumTotals(group.map(asTotals)),
-          thresholds,
-          absoluteThresholdCents,
-        ),
-      }))
-      .sort(
-        (left, right) =>
-          ANALYST_CATEGORIES.indexOf(left.analystCategory) -
-          ANALYST_CATEGORIES.indexOf(right.analystCategory),
-      );
-
-    const byProject = entries
-      .map(({ project, ...totals }) => ({
-        projectId: project.projectId,
-        project: project.project,
-        region: project.region,
-        building: project.building,
-        analystCategory: project.analystCategory,
-        ...getMeasure(totals, thresholds, absoluteThresholdCents),
-      }))
-      .sort(
-        (left, right) =>
-          compareRegions(left.region, right.region) ||
-          left.building.localeCompare(right.building) ||
-          left.project.localeCompare(right.project) ||
-          left.projectId.localeCompare(right.projectId),
-      );
-
-    byComparison[comparison] = {
+    byComparison[comparison] = buildComparisonResult(
+      validatedProjects,
       comparison,
-      total: getMeasure(
-        sumTotals(entries.map(asTotals)),
-        thresholds,
-        absoluteThresholdCents,
-      ),
-      byRegion,
-      byBuilding,
-      byAnalystCategory,
-      byProject,
-    };
+      thresholds,
+      absoluteThresholdCents,
+    );
   }
 
   return {
@@ -552,4 +579,42 @@ export function analyzeDepreciationVariance(
     materialityThresholds: thresholds,
     byComparison,
   };
+}
+
+/**
+ * Runs the same deterministic calculation for exactly one selected comparison.
+ * The input requires only that comparison's monthly baseline values.
+ */
+export function analyzeDepreciationVarianceForComparison(
+  projects: readonly DepreciationProjectComparisonInput[],
+  comparison: VarianceComparison,
+  options: {
+    materiality?: Partial<MaterialityThresholds>;
+  } = {},
+): ComparisonAnalysisResult {
+  if (!VARIANCE_COMPARISONS.includes(comparison)) {
+    fail("INVALID_INPUT", "The selected comparison is not supported.");
+  }
+
+  const { values: thresholds, absoluteCents: absoluteThresholdCents } =
+    validateMateriality(options.materiality);
+  const normalizedProjects = projects.map((project) => ({
+    projectId: project.projectId,
+    project: project.project,
+    region: project.region,
+    building: project.building,
+    analystCategory: project.analystCategory,
+    current: project.current,
+    comparisons: {
+      [comparison]: project.comparisonMonthlyValues,
+    },
+  }));
+  const validatedProjects = validateProjects(normalizedProjects, [comparison]);
+
+  return buildComparisonResult(
+    validatedProjects,
+    comparison,
+    thresholds,
+    absoluteThresholdCents,
+  );
 }

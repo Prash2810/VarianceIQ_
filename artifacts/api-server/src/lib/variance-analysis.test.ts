@@ -6,6 +6,7 @@ import {
   VARIANCE_COMPARISONS,
   VarianceAnalysisInputError,
   analyzeDepreciationVariance,
+  analyzeDepreciationVarianceForComparison,
   type DepreciationProjectInput,
 } from "./variance-analysis.ts";
 
@@ -97,6 +98,32 @@ test("returns both supported comparisons and computes each independently", () =>
     result.byComparison[VARIANCE_COMPARISONS[1]].total.varianceUsd,
     1_200,
   );
+});
+
+test("calculates one selected comparison without requiring the other baseline", () => {
+  const result = analyzeDepreciationVarianceForComparison(
+    [
+      {
+        projectId: "selected-only",
+        project: "Selected comparison project",
+        region: "EMEA",
+        building: "Building B",
+        analystCategory: "FAR",
+        current: {
+          actualsJanOct: Array(10).fill(1_000),
+          forecastNovDec: [1_500, 1_500],
+        },
+        comparisonMonthlyValues: Array(12).fill(1_000),
+      },
+    ],
+    VARIANCE_COMPARISONS[1],
+  );
+
+  assert.equal(result.comparison, VARIANCE_COMPARISONS[1]);
+  assert.equal(result.total.currentFy2026Usd, 13_000);
+  assert.equal(result.total.comparisonFy2026Usd, 12_000);
+  assert.equal(result.total.varianceUsd, 1_000);
+  assert.equal(result.byProject[0]?.analystCategory, "FAR");
 });
 
 test("classifies positive, negative, and zero expense variances", () => {
