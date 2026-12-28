@@ -46,6 +46,7 @@ import {
 import {
   getOverviewComparison,
   getOverviewDataSource,
+  getWorkspaceSessionGate,
   isOverviewComparisonDisabled,
   initialWorkbookSessionState,
   workbookSessionReducer,
@@ -195,10 +196,15 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
   useEffect(() => {
     if (uploadedResult) setComparison(uploadedResult.comparison);
   }, [uploadedResult]);
-  if (session.status === 'loading') {
+  const sessionGate = getWorkspaceSessionGate(
+    session.status,
+    Boolean(uploadedResult),
+    page === 'upload',
+  );
+  if (sessionGate === 'loading') {
     return <main className="role-screen" role="status"><div className="role-pick"><span className="eyebrow">FY2026 SAVED RESULTS</span><h2>Loading saved workbook…</h2></div></main>;
   }
-  if (session.status === 'unavailable' && !uploadedResult) {
+  if (sessionGate === 'unavailable') {
     return <main className="role-screen"><section className="role-pick" role="alert" data-testid="persistence-unavailable">
       <span className="eyebrow">SAVED WORKBOOK UNAVAILABLE</span>
       <h2>Saved results could not be loaded</h2>
@@ -239,7 +245,7 @@ function Workspace({ page, role }: { page: PageKey; role: Role }) {
             <div className="filter-group comparison-filter"><label htmlFor="comparison-filter">COMPARE</label><select id="comparison-filter" value={displayedComparison} disabled={isOverviewComparisonDisabled(session)} onChange={(event) => setComparison(event.target.value as VarianceComparison)} data-testid="select-comparison" aria-label="Compare uploaded FY2026 results"><option>{COMPARISON_OPTIONS[0]}</option><option>{COMPARISON_OPTIONS[1]}</option></select></div>
             <div className="filter-context"><span className="filter-context-dot" /> Currency <strong>USD</strong><span className="filter-context-divider" /> Period <strong>FY2026</strong></div>
           </div>
-          <PageContent page={page} role={role} region={region} comparison={displayedComparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} setComparison={setComparison} uploadedResult={uploadedResult} setUploadedResult={setUploadedResult} markPersistenceUnavailable={markPersistenceUnavailable} />
+          <PageContent page={page} role={role} region={region} comparison={displayedComparison} activeKpi={activeKpi} setActiveKpi={setActiveKpi} setRegion={setRegion} setComparison={setComparison} uploadedResult={uploadedResult} setUploadedResult={setUploadedResult} markPersistenceUnavailable={markPersistenceUnavailable} sessionStatus={session.status} sessionErrorMessage={session.errorMessage} />
           <footer className="workspace-footer"><span>VarianceIQ <i>·</i> FY2026 depreciation analysis</span><span>{uploadedOverview ? 'Saved workbook result · pending / unreviewed' : 'Illustrative sample data only'} <i>·</i> USD</span></footer>
         </div>
       </main>
@@ -261,7 +267,7 @@ function pageDescription(page: PageKey, role: Role) {
   return descriptions[page];
 }
 
-function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, setRegion, setComparison, uploadedResult, setUploadedResult, markPersistenceUnavailable }: {
+function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, setRegion, setComparison, uploadedResult, setUploadedResult, markPersistenceUnavailable, sessionStatus, sessionErrorMessage }: {
   page: PageKey; role: Role; region: Region | 'All regions'; comparison: VarianceComparison;
   activeKpi: string | null; setActiveKpi: (key: string | null) => void;
   setRegion: (region: Region | 'All regions') => void;
@@ -269,8 +275,10 @@ function PageContent({ page, role, region, comparison, activeKpi, setActiveKpi, 
   uploadedResult: VarianceWorkbookAnalysisResponse | null;
   setUploadedResult: (result: VarianceWorkbookAnalysisResponse) => void;
   markPersistenceUnavailable: () => void;
+  sessionStatus: WorkbookSessionState["status"];
+  sessionErrorMessage: string | null;
 }) {
-  if (page === 'upload') return <UploadPage comparison={comparison} setComparison={setComparison} result={uploadedResult} setUploadedResult={setUploadedResult} markPersistenceUnavailable={markPersistenceUnavailable} />;
+  if (page === 'upload') return <UploadPage comparison={comparison} setComparison={setComparison} result={uploadedResult} setUploadedResult={setUploadedResult} markPersistenceUnavailable={markPersistenceUnavailable} sessionStatus={sessionStatus} sessionErrorMessage={sessionErrorMessage} />;
   if (page === 'approvals') return <ApprovalsPage region={region} />;
   if (page === 'submissions') return <SubmissionsPage region={region} savedSubmission={uploadedResult} />;
   if (page === 'regional') return <RegionalPage region={region} comparison={comparison} onSelect={setRegion} />;
@@ -519,12 +527,14 @@ function AnalysisPage({ region, comparison, onSelect }: { region: Region | 'All 
   </div>;
 }
 
-function UploadPage({ comparison, setComparison, result, setUploadedResult, markPersistenceUnavailable }: {
+function UploadPage({ comparison, setComparison, result, setUploadedResult, markPersistenceUnavailable, sessionStatus, sessionErrorMessage }: {
   comparison: VarianceComparison;
   setComparison: (comparison: VarianceComparison) => void;
   result: VarianceWorkbookAnalysisResponse | null;
   setUploadedResult: (result: VarianceWorkbookAnalysisResponse) => void;
   markPersistenceUnavailable: () => void;
+  sessionStatus: WorkbookSessionState["status"];
+  sessionErrorMessage: string | null;
 }) {
   const form = useForm<UploadFormValues>({
     resolver: zodResolver(uploadFormSchema),
@@ -656,7 +666,13 @@ function UploadPage({ comparison, setComparison, result, setUploadedResult, mark
       </section>
     <aside className="panel upload-guidance"><div className="guidance-mark"><BookOpenCheck size={18} /></div><div className="eyebrow">SUPPORTED TEMPLATE</div><h2>Before you begin</h2><ul><li><span>01</span><p>Use the VarianceIQ FY2026 synthetic v3 workbook with its required sheets and headers.</p></li><li><span>02</span><p>Jan–Oct values are actuals; Nov–Dec values are forecast. Blank months and unavailable formula results are rejected.</p></li><li><span>03</span><p>Analyst categories come from Project_Changes. Both comparison baselines and the 12 monthly points are saved; the selection sets the initial Overview view.</p></li></ul><div className="guidance-foot"><LockKeyhole size={14} /> Sanitized aggregates are saved; the workbook file is not retained.</div></aside>
     </div>
-     {result ? <UploadedWorkbookResult result={result} /> : <div className="sample-notice"><ShieldCheck size={16} /><span>No saved workbook submission is available yet. Analysis will be saved to the workspace database when upload succeeds.</span></div>}
+      {sessionStatus === 'unavailable' && !result
+        ? <div className="boundary-callout" role="status" data-testid="legacy-reanalysis-notice"><AlertCircle size={17} /><div><strong>Saved workbook needs attention</strong><span>{sessionErrorMessage ?? 'The saved workbook result could not be loaded.'} Uploading a current workbook will add a new saved analysis without deleting the older record.</span></div></div>
+        : result
+          ? <UploadedWorkbookResult result={result} />
+          : sessionStatus === 'ready'
+            ? <div className="sample-notice"><ShieldCheck size={16} /><span>No saved workbook submission is available yet. Analysis will be saved to the workspace database when upload succeeds.</span></div>
+            : null}
     <section className="panel table-panel"><div className="panel-heading"><div><div className="eyebrow">ILLUSTRATIVE SAMPLE ACTIVITY</div><h2>Latest sample submissions</h2></div><span className="sample-chip">Not uploaded results</span></div><SubmissionTable rows={submissions.slice(0, 3)} compact /></section>
   </div>;
 }
@@ -884,7 +900,7 @@ function AppRoutes() {
     initialWorkbookSessionState,
   );
   useEffect(() => {
-    if (latestSubmissionQuery.isError) {
+    if (latestSubmissionQuery.error) {
       dispatchWorkbookSession({
         type: 'latest-load-failed',
         message: getApiErrorMessage(latestSubmissionQuery.error),
@@ -898,6 +914,7 @@ function AppRoutes() {
   }, [
     latestSubmissionQuery.isSuccess,
     latestSubmissionQuery.isError,
+    latestSubmissionQuery.error,
     latestSubmissionQuery.data,
   ]);
   const uploadedResult = session.result;

@@ -4,6 +4,7 @@ import type { VarianceWorkbookAnalysisResponse } from "@workspace/api-client-rea
 import {
   getOverviewComparison,
   getOverviewDataSource,
+  getWorkspaceSessionGate,
   initialWorkbookSessionState,
   isOverviewComparisonDisabled,
   workbookSessionReducer,
@@ -79,4 +80,44 @@ test("a persistence read or write failure does not fall back to sample data", ()
   assert.equal(failedReplacement.status, "ready");
   assert.equal(failedReplacement.result, uploadedResult);
   assert.equal(getOverviewDataSource(failedReplacement), "uploaded");
+});
+
+test("legacy saved-result errors keep upload available and clear after successful analysis", () => {
+  const legacyFailure = workbookSessionReducer(initialWorkbookSessionState, {
+    type: "latest-load-failed",
+    message:
+      "This saved result predates comparison switching and monthly trends. Upload the workbook again.",
+  });
+
+  assert.equal(legacyFailure.status, "unavailable");
+  assert.match(legacyFailure.errorMessage ?? "", /Upload the workbook again/);
+  assert.equal(
+    getWorkspaceSessionGate(legacyFailure.status, false, false),
+    "unavailable",
+    "Overview stays blocked and shows the recovery message.",
+  );
+  assert.equal(
+    getWorkspaceSessionGate(legacyFailure.status, false, true),
+    null,
+    "Upload Workbook remains reachable while the saved row needs reanalysis.",
+  );
+  assert.equal(
+    getWorkspaceSessionGate("loading", false, true),
+    null,
+    "The upload form is also reachable while the latest-result request is pending.",
+  );
+
+  const recovered = workbookSessionReducer(legacyFailure, {
+    type: "analysis-succeeded",
+    result: uploadedResult,
+  });
+  assert.equal(recovered.status, "ready");
+  assert.equal(recovered.result, uploadedResult);
+  assert.equal(recovered.errorMessage, null);
+  assert.equal(getOverviewDataSource(recovered), "uploaded");
+  assert.equal(
+    getWorkspaceSessionGate(recovered.status, true, false),
+    null,
+    "A successful upload restores the saved-result Overview.",
+  );
 });

@@ -71,3 +71,14 @@ export function isOverviewComparisonDisabled(
 ): boolean {
   return state.status !== "ready";
 }
+
+export function getWorkspaceSessionGate(
+  status: WorkbookSessionState["status"],
+  hasSavedResult: boolean,
+  isUploadPage: boolean,
+): "loading" | "unavailable" | null {
+  if (isUploadPage) return null;
+  if (status === "loading") return "loading";
+  if (status === "unavailable" && !hasSavedResult) return "unavailable";
+  return null;
+}
