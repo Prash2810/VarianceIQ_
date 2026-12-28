@@ -6,9 +6,11 @@ import {
   type VarianceCommentaryResponse,
 } from "@workspace/api-zod";
 import {
+  GEMINI_COMMENTARY_MODEL,
   generateVarianceCommentary,
   VarianceCommentaryError,
 } from "../../lib/variance-commentary.ts";
+import { logger } from "../../lib/logger.ts";
 
 export type VarianceCommentaryGenerator = (
   summary: VarianceCommentaryInput,
@@ -17,10 +19,21 @@ export type VarianceCommentaryGenerator = (
 type CommentaryErrorCode =
   | "INVALID_COMMENTARY_SUMMARY"
   | "AI_NOT_CONFIGURED"
-  | "AI_COMMENTARY_INVALID_RESPONSE"
+  | "AI_COMMENTARY_MALFORMED_JSON"
+  | "AI_COMMENTARY_SEMANTIC_REJECTION"
   | "AI_COMMENTARY_TIMEOUT"
   | "AI_COMMENTARY_RATE_LIMITED"
-  | "AI_COMMENTARY_UNAVAILABLE";
+  | "AI_COMMENTARY_PROVIDER_REJECTED"
+  | "AI_COMMENTARY_PROVIDER_ERROR"
+  | "AI_COMMENTARY_INTERNAL_ERROR";
+
+type CommentaryFailureResponse = {
+  status: number;
+  code: CommentaryErrorCode;
+  message: string;
+  failureCategory: string;
+  upstreamStatus?: number;
+};
 
 function findUnknownKey(
   input: unknown,
@@ -178,9 +191,17 @@ function validateCommentarySummary(
 
 function errorStatusAndMessage(
   error: unknown,
-): { status: number; code: CommentaryErrorCode; message: string } {
-  const kind =
-    error instanceof VarianceCommentaryError ? error.kind : "unavailable";
+): CommentaryFailureResponse {
+  if (!(error instanceof VarianceCommentaryError)) {
+    return {
+      status: 500,
+      code: "AI_COMMENTARY_INTERNAL_ERROR",
+      message: "AI commentary could not be generated. Deterministic results are unchanged.",
+      failureCategory: "internal_unexpected",
+    };
+  }
+  const kind = error.kind;
+  const upstreamStatus = error.upstreamStatus;
   switch (kind) {
     case "not_configured":
       return {
@@ -188,33 +209,58 @@ function errorStatusAndMessage(
         code: "AI_NOT_CONFIGURED",
         message:
           "AI commentary is not configured. Add GEMINI_API_KEY through Replit Secrets; deterministic workbook analysis remains available.",
+        failureCategory: kind,
       };
     case "invalid_response":
       return {
         status: 502,
-        code: "AI_COMMENTARY_INVALID_RESPONSE",
+        code: "AI_COMMENTARY_SEMANTIC_REJECTION",
         message:
-          "Gemini returned commentary that did not pass the response and evidence checks. Try again later.",
+          "Gemini's response did not pass the evidence and content checks. Deterministic results are unchanged.",
+        failureCategory: "semantic_validation_rejection",
+      };
+    case "malformed_json":
+      return {
+        status: 502,
+        code: "AI_COMMENTARY_MALFORMED_JSON",
+        message:
+          "Gemini returned an unreadable response. Deterministic results are unchanged.",
+        failureCategory: kind,
       };
     case "timeout":
       return {
         status: 504,
         code: "AI_COMMENTARY_TIMEOUT",
         message: "AI commentary timed out. Deterministic results are unchanged.",
+        failureCategory: kind,
       };
-    case "rate_limited":
+    case "provider_rate_limited":
       return {
         status: 503,
         code: "AI_COMMENTARY_RATE_LIMITED",
         message:
           "The AI provider is temporarily rate-limited. Try again later; deterministic results are unchanged.",
+        failureCategory: kind,
+        upstreamStatus,
       };
-    case "unavailable":
+    case "provider_http_4xx":
       return {
         status: 502,
-        code: "AI_COMMENTARY_UNAVAILABLE",
+        code: "AI_COMMENTARY_PROVIDER_REJECTED",
         message:
-          "AI commentary is temporarily unavailable. Deterministic results are unchanged.",
+          "The AI provider rejected the request. Check provider model access and configuration; deterministic results are unchanged.",
+        failureCategory: kind,
+        upstreamStatus,
+      };
+    case "provider_http_5xx":
+    case "provider_transport_error":
+      return {
+        status: 502,
+        code: "AI_COMMENTARY_PROVIDER_ERROR",
+        message:
+          "The AI provider is temporarily unavailable. Deterministic results are unchanged.",
+        failureCategory: kind,
+        upstreamStatus,
       };
   }
 }
@@ -276,6 +322,7 @@ export function createVarianceCommentaryRouter(
       return;
     }
 
+    const startedAt = Date.now();
     try {
       const response = GenerateVarianceCommentaryResponse.parse(
         await generate(summary),
@@ -283,6 +330,18 @@ export function createVarianceCommentaryRouter(
       res.json(response);
     } catch (error) {
       const mapped = errorStatusAndMessage(error);
+      logger.warn(
+        {
+          event: "variance_commentary_failure",
+          failureCategory: mapped.failureCategory,
+          ...(mapped.upstreamStatus === undefined
+            ? {}
+            : { upstreamStatus: mapped.upstreamStatus }),
+          elapsedMs: Date.now() - startedAt,
+          model: GEMINI_COMMENTARY_MODEL,
+        },
+        "Variance commentary request failed",
+      );
       fail(mapped.status, res, mapped.code, mapped.message);
     }
   });

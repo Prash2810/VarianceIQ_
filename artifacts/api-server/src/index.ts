@@ -3,8 +3,11 @@ import { logger } from "./lib/logger";
 
 export { createApiApp } from "./app";
 export {
+  GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS,
+  GEMINI_COMMENTARY_TIMEOUT_MS,
   VarianceCommentaryError,
   generateVarianceCommentary,
+  resolveGeminiCommentaryTimeoutMs,
 } from "./lib/variance-commentary";
 export { createVarianceCommentaryRouter } from "./routes/variance/commentary";
 

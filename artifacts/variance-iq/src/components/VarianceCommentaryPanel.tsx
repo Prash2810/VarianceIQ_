@@ -38,7 +38,9 @@ export function VarianceCommentaryPanel({
 }: {
   analysis: VarianceWorkbookAnalysisResponse;
 }) {
-  const mutation = useGenerateVarianceCommentary();
+  const mutation = useGenerateVarianceCommentary({
+    mutation: { retry: false },
+  });
   const [commentary, setCommentary] =
     useState<VarianceCommentaryResponse | null>(null);
   const [failure, setFailure] = useState<{

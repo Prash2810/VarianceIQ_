@@ -150,7 +150,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/VarianceCommentaryError"
         "502":
-          description: Gemini returned an unusable response or is unavailable
+          description: Gemini provider, malformed response, or semantic validation error
           content:
             application/json:
               schema:
@@ -163,6 +163,12 @@ paths:
                 $ref: "#/components/schemas/VarianceCommentaryError"
         "504":
           description: Gemini commentary request timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VarianceCommentaryError"
+        "500":
+          description: Unexpected internal commentary error
           content:
             application/json:
               schema:
@@ -1028,10 +1034,13 @@ components:
           enum:
             - INVALID_COMMENTARY_SUMMARY
             - AI_NOT_CONFIGURED
-            - AI_COMMENTARY_INVALID_RESPONSE
+            - AI_COMMENTARY_MALFORMED_JSON
+            - AI_COMMENTARY_SEMANTIC_REJECTION
             - AI_COMMENTARY_TIMEOUT
             - AI_COMMENTARY_RATE_LIMITED
-            - AI_COMMENTARY_UNAVAILABLE
+            - AI_COMMENTARY_PROVIDER_REJECTED
+            - AI_COMMENTARY_PROVIDER_ERROR
+            - AI_COMMENTARY_INTERNAL_ERROR
         error:
           type: string
           minLength: 1

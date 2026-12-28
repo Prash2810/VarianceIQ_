@@ -8,23 +8,54 @@ import {
 import { getGeminiApiKey } from "./gemini-config.ts";
 
 export const GEMINI_COMMENTARY_MODEL = "gemini-4-hydrogen";
-export const GEMINI_COMMENTARY_TIMEOUT_MS = 12_000;
+const DEFAULT_COMMENTARY_TIMEOUT_MS = 20_000;
+const MIN_COMMENTARY_TIMEOUT_MS = 5_000;
+const MAX_COMMENTARY_TIMEOUT_MS = 20_000;
+export const GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS = 1;
 const MAX_OUTPUT_TOKENS = 512;
 
 type CommentaryFailureKind =
   | "not_configured"
-  | "invalid_response"
   | "timeout"
-  | "rate_limited"
-  | "unavailable";
+  | "malformed_json"
+  | "invalid_response"
+  | "provider_rate_limited"
+  | "provider_http_4xx"
+  | "provider_http_5xx"
+  | "provider_transport_error";
+
+export function resolveGeminiCommentaryTimeoutMs(
+  configuredValue = process.env.GEMINI_COMMENTARY_TIMEOUT_MS,
+): number {
+  if (configuredValue === undefined || configuredValue.trim() === "") {
+    return DEFAULT_COMMENTARY_TIMEOUT_MS;
+  }
+  const parsed = Number(configuredValue);
+  if (!Number.isInteger(parsed)) return DEFAULT_COMMENTARY_TIMEOUT_MS;
+  return Math.min(
+    MAX_COMMENTARY_TIMEOUT_MS,
+    Math.max(MIN_COMMENTARY_TIMEOUT_MS, parsed),
+  );
+}
+
+export const GEMINI_COMMENTARY_TIMEOUT_MS = resolveGeminiCommentaryTimeoutMs();
 
 export class VarianceCommentaryError extends Error {
   readonly kind: CommentaryFailureKind;
+  readonly upstreamStatus?: number;
 
-  constructor(kind: CommentaryFailureKind) {
+  constructor(kind: CommentaryFailureKind, upstreamStatus?: number) {
     super("Variance commentary could not be generated.");
     this.name = "VarianceCommentaryError";
     this.kind = kind;
+    if (
+      Number.isInteger(upstreamStatus) &&
+      upstreamStatus !== undefined &&
+      upstreamStatus >= 100 &&
+      upstreamStatus <= 599
+    ) {
+      this.upstreamStatus = upstreamStatus;
+    }
   }
 }
 
@@ -134,7 +165,12 @@ async function requestGeminiModel({
   prompt,
   timeoutMs,
 }: GeminiModelRequest): Promise<GeminiModelResult> {
-  const client = new GoogleGenAI({ apiKey });
+  const client = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      retryOptions: { attempts: GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS },
+    },
+  });
   const response = await client.models.generateContent({
     model,
     contents: prompt,
@@ -387,7 +423,7 @@ function parseModelOutput(
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new VarianceCommentaryError("invalid_response");
+    throw new VarianceCommentaryError("malformed_json");
   }
   if (!isRecord(parsed)) {
     throw new VarianceCommentaryError("invalid_response");
@@ -495,7 +531,7 @@ function parseModelOutput(
       throw new VarianceCommentaryError("invalid_response");
     }
     const evidenceRefs = rawItem.evidenceRefs as string[];
-    const narrative = validateNarrativeText(
+    let narrative = validateNarrativeText(
       rawItem.narrative,
       240,
       evidenceRefs,
@@ -512,9 +548,7 @@ function parseModelOutput(
       const expectedNarrative =
         `The analyst-supplied ${referencedCategories[0]} label may merit review; ` +
         "these aggregated figures do not establish an underlying cause.";
-      if (narrative !== expectedNarrative) {
-        throw new VarianceCommentaryError("invalid_response");
-      }
+      if (narrative !== expectedNarrative) narrative = expectedNarrative;
     }
     return {
       kind: rawItem.kind as GeminiModelOutput["observations"][number]["kind"],
@@ -533,12 +567,51 @@ function parseModelOutput(
 
 function isTimeoutError(error: unknown): boolean {
   if (!isRecord(error)) return false;
-  return error.name === "TimeoutError" || error.name === "AbortError";
+  if (
+    error.name === "TimeoutError" ||
+    error.name === "AbortError" ||
+    error.code === "ABORT_ERR"
+  ) {
+    return true;
+  }
+  return isRecord(error.cause) &&
+    (error.cause.name === "TimeoutError" ||
+      error.cause.name === "AbortError" ||
+      error.cause.code === "ABORT_ERR");
 }
 
-function isRateLimitError(error: unknown): boolean {
-  if (!isRecord(error)) return false;
-  return error.status === 429 || error.code === 429;
+function getUpstreamHttpStatus(error: unknown): number | undefined {
+  if (!isRecord(error)) return undefined;
+  const response = isRecord(error.response) ? error.response : undefined;
+  const cause = isRecord(error.cause) ? error.cause : undefined;
+  const candidates = [
+    error.status,
+    error.statusCode,
+    response?.status,
+    cause?.status,
+    cause?.statusCode,
+  ];
+  return candidates.find(
+    (candidate): candidate is number =>
+      typeof candidate === "number" &&
+      Number.isInteger(candidate) &&
+      candidate >= 100 &&
+      candidate <= 599,
+  );
+}
+
+function providerFailure(error: unknown): VarianceCommentaryError {
+  const upstreamStatus = getUpstreamHttpStatus(error);
+  if (upstreamStatus === 429) {
+    return new VarianceCommentaryError("provider_rate_limited", upstreamStatus);
+  }
+  if (upstreamStatus !== undefined && upstreamStatus >= 500) {
+    return new VarianceCommentaryError("provider_http_5xx", upstreamStatus);
+  }
+  if (upstreamStatus !== undefined && upstreamStatus >= 400) {
+    return new VarianceCommentaryError("provider_http_4xx", upstreamStatus);
+  }
+  return new VarianceCommentaryError("provider_transport_error");
 }
 
 export async function generateVarianceCommentary(
@@ -565,10 +638,7 @@ export async function generateVarianceCommentary(
     if (isTimeoutError(error)) {
       throw new VarianceCommentaryError("timeout");
     }
-    if (isRateLimitError(error)) {
-      throw new VarianceCommentaryError("rate_limited");
-    }
-    throw new VarianceCommentaryError("unavailable");
+    throw providerFailure(error);
   }
 
   const narrative = parseModelOutput(modelResult.text, summary, movements);

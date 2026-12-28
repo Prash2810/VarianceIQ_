@@ -21,14 +21,21 @@ type CommentaryApiBundle = {
     summary: VarianceCommentaryInput,
     dependencies?: VarianceCommentaryDependencies,
   ): Promise<VarianceCommentaryResponse>;
+  GEMINI_COMMENTARY_TIMEOUT_MS: number;
+  GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS: number;
+  resolveGeminiCommentaryTimeoutMs(value?: string): number;
   VarianceCommentaryError: new (
     kind:
       | "not_configured"
       | "invalid_response"
       | "timeout"
-      | "rate_limited"
-      | "unavailable",
-  ) => Error & { kind: string };
+      | "malformed_json"
+      | "provider_rate_limited"
+      | "provider_http_4xx"
+      | "provider_http_5xx"
+      | "provider_transport_error",
+    upstreamStatus?: number,
+  ) => Error & { kind: string; upstreamStatus?: number };
 };
 
 const originalNodeEnv = process.env.NODE_ENV;
@@ -44,7 +51,11 @@ const {
   VarianceCommentaryError,
 } = apiBundle;
 const GEMINI_COMMENTARY_MODEL = "gemini-4-hydrogen";
-const GEMINI_COMMENTARY_TIMEOUT_MS = 12_000;
+const {
+  GEMINI_COMMENTARY_TIMEOUT_MS,
+  GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS,
+  resolveGeminiCommentaryTimeoutMs,
+} = apiBundle;
 
 const input: VarianceCommentaryInput = {
   dataSource: "uploaded-workbook",
@@ -173,10 +184,12 @@ async function runService(
 let server: Server;
 let apiUrl = "";
 let serverKeyConfigured = true;
+let serverFailure: Error | null = null;
 
 before(async () => {
   const app = createApiApp({
     commentaryGenerator: async (summary) => {
+      if (serverFailure) throw serverFailure;
       if (!serverKeyConfigured) {
         return generateVarianceCommentary(summary, {
           getApiKey: () => undefined,
@@ -306,11 +319,11 @@ test("rejects malformed model JSON", async () => {
     runService("not-json"),
     (error: unknown) =>
       error instanceof VarianceCommentaryError &&
-      error.kind === "invalid_response",
+      error.kind === "malformed_json",
   );
 });
 
-test("maps provider timeout and rate limits to bounded error states", async () => {
+test("maps provider timeout, HTTP status, and transport failures safely", async () => {
   await assert.rejects(
     runService("", async (request) => {
       assert.equal(request.timeoutMs, GEMINI_COMMENTARY_TIMEOUT_MS);
@@ -329,7 +342,29 @@ test("maps provider timeout and rate limits to bounded error states", async () =
     }),
     (error: unknown) =>
       error instanceof VarianceCommentaryError &&
-      error.kind === "rate_limited",
+      error.kind === "provider_rate_limited" &&
+      error.upstreamStatus === 429,
+  );
+
+  await assert.rejects(
+    runService("", async () => {
+      throw Object.assign(new Error("private provider detail"), { status: 503 });
+    }),
+    (error: unknown) =>
+      error instanceof VarianceCommentaryError &&
+      error.kind === "provider_http_5xx" &&
+      error.upstreamStatus === 503 &&
+      !error.message.includes("private provider detail"),
+  );
+
+  await assert.rejects(
+    runService("", async () => {
+      throw Object.assign(new Error("private provider detail"), { status: 403 });
+    }),
+    (error: unknown) =>
+      error instanceof VarianceCommentaryError &&
+      error.kind === "provider_http_4xx" &&
+      error.upstreamStatus === 403,
   );
 
   await assert.rejects(
@@ -338,7 +373,7 @@ test("maps provider timeout and rate limits to bounded error states", async () =
     }),
     (error: unknown) =>
       error instanceof VarianceCommentaryError &&
-      error.kind === "unavailable",
+      error.kind === "provider_transport_error",
   );
 });
 
@@ -450,7 +485,7 @@ test("possible explanations use only the supported category-based wording", asyn
     observations: [
       {
         kind: "possible_explanation",
-        narrative: "Vendor pricing caused the change.",
+        narrative: "The Timing Difference category may be caused by vendor pricing.",
         evidenceRefs: ["category:Timing Difference"],
       },
     ],
@@ -461,6 +496,86 @@ test("possible explanations use only the supported category-based wording", asyn
       error instanceof VarianceCommentaryError &&
       error.kind === "invalid_response",
   );
+
+  const nonCanonicalButSupported = modelOutput({
+    observations: [
+      {
+        kind: "possible_explanation",
+        narrative: "The Timing Difference category is recorded for review.",
+        evidenceRefs: ["category:Timing Difference"],
+      },
+    ],
+  });
+  const normalized = await runService(JSON.stringify(nonCanonicalButSupported));
+  assert.equal(
+    normalized.observations[0].narrative,
+    "The analyst-supplied Timing Difference label may merit review; these aggregated figures do not establish an underlying cause.",
+  );
+});
+
+test("timeout is configurable within a conservative bound and SDK retries are disabled", () => {
+  assert.ok(GEMINI_COMMENTARY_TIMEOUT_MS >= 5_000);
+  assert.ok(GEMINI_COMMENTARY_TIMEOUT_MS <= 20_000);
+  assert.equal(resolveGeminiCommentaryTimeoutMs(""), 20_000);
+  assert.equal(resolveGeminiCommentaryTimeoutMs("15000"), 15_000);
+  assert.equal(resolveGeminiCommentaryTimeoutMs("90000"), 20_000);
+  assert.equal(resolveGeminiCommentaryTimeoutMs("1000"), 5_000);
+  assert.equal(resolveGeminiCommentaryTimeoutMs("not-a-number"), 20_000);
+  assert.equal(GEMINI_COMMENTARY_HTTP_RETRY_ATTEMPTS, 1);
+});
+
+test("returns distinct safe provider and model-output failure codes", async () => {
+  const cases = [
+    {
+      kind: "provider_rate_limited" as const,
+      status: 429,
+      expectedStatus: 503,
+      expectedCode: "AI_COMMENTARY_RATE_LIMITED",
+    },
+    {
+      kind: "provider_http_5xx" as const,
+      status: 503,
+      expectedStatus: 502,
+      expectedCode: "AI_COMMENTARY_PROVIDER_ERROR",
+    },
+    {
+      kind: "provider_http_4xx" as const,
+      status: 403,
+      expectedStatus: 502,
+      expectedCode: "AI_COMMENTARY_PROVIDER_REJECTED",
+    },
+    {
+      kind: "malformed_json" as const,
+      status: undefined,
+      expectedStatus: 502,
+      expectedCode: "AI_COMMENTARY_MALFORMED_JSON",
+    },
+    {
+      kind: "invalid_response" as const,
+      status: undefined,
+      expectedStatus: 502,
+      expectedCode: "AI_COMMENTARY_SEMANTIC_REJECTION",
+    },
+    {
+      kind: "timeout" as const,
+      status: undefined,
+      expectedStatus: 504,
+      expectedCode: "AI_COMMENTARY_TIMEOUT",
+    },
+  ];
+
+  for (const entry of cases) {
+    serverFailure = new VarianceCommentaryError(entry.kind, entry.status);
+    try {
+      const response = await postCommentary(input);
+      const payload = (await response.json()) as Record<string, unknown>;
+      assert.equal(response.status, entry.expectedStatus);
+      assert.equal(payload.code, entry.expectedCode);
+      assert.equal(payload.upstreamStatus, undefined);
+    } finally {
+      serverFailure = null;
+    }
+  }
 });
 
 test("prompt sends anonymous building groups and never sends workbook identifiers", async () => {
